@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -13,6 +14,23 @@ from .database import Base, engine, get_db
 from .models import Offer, Product
 
 STORES = ["Kaufland", "BILLA", "PENNY", "Albert"]
+LOCAL_TZ = ZoneInfo("Europe/Prague")
+
+
+def offer_status(offer: Offer, now: datetime | None = None) -> str:
+    """Classify an offer using Czech local time; naive DB dates are local dates."""
+    now = now or datetime.now(timezone.utc)
+    start = offer.valid_from
+    end = offer.valid_to
+    if start and start.tzinfo is None:
+        start = start.replace(tzinfo=LOCAL_TZ)
+    if end and end.tzinfo is None:
+        end = end.replace(tzinfo=LOCAL_TZ)
+    if start and start > now:
+        return "upcoming"
+    if end and end < now:
+        return "expired"
+    return "current"
 
 
 @asynccontextmanager
@@ -21,7 +39,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Martha's Deal Tracker", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Martha's Deal Tracker", version="0.3.0", lifespan=lifespan)
 STATIC_DIR = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -83,19 +101,13 @@ class OfferOut(BaseModel):
     valid_to: datetime | None
     source_url: str | None
     imported_at: datetime
+    status: str
     is_active: bool
     discount_percent: float | None
 
 
 def offer_to_dict(offer: Offer) -> dict:
-    now = datetime.now(timezone.utc)
-    start = offer.valid_from
-    end = offer.valid_to
-    if start and start.tzinfo is None:
-        start = start.replace(tzinfo=timezone.utc)
-    if end and end.tzinfo is None:
-        end = end.replace(tzinfo=timezone.utc)
-    active = (start is None or start <= now) and (end is None or end >= now)
+    status = offer_status(offer)
     discount = None
     if offer.regular_price and offer.regular_price > offer.price:
         discount = round((1 - offer.price / offer.regular_price) * 100, 1)
@@ -113,7 +125,8 @@ def offer_to_dict(offer: Offer) -> dict:
         "valid_to": offer.valid_to,
         "source_url": offer.source_url,
         "imported_at": offer.imported_at,
-        "is_active": active,
+        "status": status,
+        "is_active": status == "current",
         "discount_percent": discount,
     }
 
@@ -138,14 +151,16 @@ def stats(db: Session = Depends(get_db)):
     total = db.scalar(select(func.count(Product.id))) or 0
     active = db.scalar(select(func.count(Product.id)).where(Product.active.is_(True))) or 0
     offers = db.scalar(select(func.count(Offer.id))) or 0
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
-    current_offers = db.scalar(
-        select(func.count(Offer.id)).where(
-            (Offer.valid_from.is_(None) | (Offer.valid_from <= now)),
-            (Offer.valid_to.is_(None) | (Offer.valid_to >= now)),
-        )
-    ) or 0
-    return {"products": total, "active_products": active, "offers": offers, "current_offers": current_offers}
+    offer_rows = list(db.scalars(select(Offer)).all())
+    statuses = [offer_status(offer) for offer in offer_rows]
+    return {
+        "products": total,
+        "active_products": active,
+        "offers": offers,
+        "current_offers": statuses.count("current"),
+        "upcoming_offers": statuses.count("upcoming"),
+        "expired_offers": statuses.count("expired"),
+    }
 
 
 @app.get("/api/products", response_model=list[ProductOut])
