@@ -1,59 +1,83 @@
 <!doctype html>
 <html lang="cs">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Martha's Deal Tracker</title>
   <style>
     :root{color-scheme:dark;--bg:#0b1220;--panel:#121d2e;--line:#26364b;--muted:#9aabc0;--accent:#65d6a5}
     *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf4fb;font:15px system-ui,sans-serif}
-    main{max-width:1050px;margin:auto;padding:28px 18px}.head{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap}
-    h1{margin:0;font-size:26px}.muted{color:var(--muted)}.tag{color:var(--accent);border:1px solid #28644f;padding:6px 10px;border-radius:20px;font-size:12px}
-    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:22px 0}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px}
-    .num{font-size:27px;font-weight:700;margin-top:5px}.layout{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
-    h2{font-size:18px;margin:0 0 15px}.row{display:flex;gap:9px;align-items:center}.row input{flex:1}
-    input,textarea{width:100%;background:#0b1422;color:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;margin:5px 0 11px}
+    main{max-width:1100px;margin:auto;padding:28px 18px}.head{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap}
+    h1{margin:0;font-size:26px}h2{font-size:18px;margin:0 0 15px}.muted{color:var(--muted)}.tag{color:var(--accent);border:1px solid #28644f;padding:6px 10px;border-radius:20px;font-size:12px}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px}
+    .num{font-size:27px;font-weight:700;margin-top:5px}.layout{display:grid;grid-template-columns:1.35fr 1fr;gap:16px;margin-top:16px}
+    .row{display:flex;gap:9px;align-items:center}.row input{flex:1}
+    input,textarea,select{width:100%;background:#0b1422;color:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;margin:5px 0 11px}
     label{font-size:13px;color:var(--muted)}button{background:var(--accent);color:#092016;border:0;border-radius:8px;padding:10px 14px;font-weight:650;cursor:pointer}
     button.secondary{background:#29394d;color:#edf4fb}button.danger{background:#633b43;color:white}.product{display:flex;justify-content:space-between;gap:10px;padding:13px 0;border-bottom:1px solid var(--line)}
-    .product:last-child{border:0}.actions{display:flex;gap:6px}.actions button{padding:7px 9px;font-size:12px}.empty{color:var(--muted);padding:20px 0}
-    .stores{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.store{background:#0b1422;border:1px solid var(--line);padding:7px 10px;border-radius:8px;font-size:13px}
-    @media(max-width:720px){.layout{grid-template-columns:1fr}.stats{gap:7px}.card{padding:12px}.num{font-size:22px}}
+    .product:last-child{border:0}.actions{display:flex;gap:6px;flex-wrap:wrap}.actions button{padding:7px 9px;font-size:12px}.empty{color:var(--muted);padding:20px 0}
+    .offers{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}.offer{background:#0b1422;border:1px solid var(--line);border-radius:10px;padding:13px}.offer.best{border-color:#3c9b75}
+    .offer-head{display:flex;justify-content:space-between;gap:8px;align-items:center}.price{font-size:22px;font-weight:750}.best-label{font-size:11px;color:var(--accent)}
+    .section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.check{display:flex;align-items:center;gap:7px}.check input{width:auto;margin:0}
+    @media(max-width:760px){.layout{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}main{padding:22px 14px}.product{align-items:flex-start}.product .actions{flex-direction:column}}
   </style>
 </head>
 <body><main>
-  <header class="head"><div><h1>Martha's Deal Tracker</h1><p class="muted">Osobní katalog produktů, které chceš hlídat v akcích.</p></div><span class="tag">v0.1.0 · ČESKÁ REPUBLIKA</span></header>
-  <section class="stats">
-    <div class="card"><div class="muted">Všechny produkty</div><div class="num" id="total">0</div></div>
-    <div class="card"><div class="muted">Aktivně sledované</div><div class="num" id="active">0</div></div>
-    <div class="card"><div class="muted">Nalezené akce</div><div class="num" id="offers">0</div></div>
-  </section>
-  <div class="layout">
-    <section class="panel"><div class="row"><h2 style="flex:1">Sledované produkty</h2><input id="search" placeholder="Hledat…" style="max-width:220px"></div><div id="products"><div class="empty">Načítám…</div></div></section>
-    <section class="panel"><h2 id="formTitle">Přidat produkt</h2><form id="form">
-      <input id="productId" type="hidden">
-      <label>Název produktu *</label><input id="name" required maxlength="200" placeholder="Např. Máslo 250 g">
-      <label>Značka</label><input id="brand" placeholder="Např. Madeta">
-      <label>Balení</label><input id="package" placeholder="250 g">
-      <label>Kategorie</label><input id="category" placeholder="Mléčné výrobky">
-      <label>EAN (volitelné)</label><input id="ean" maxlength="32" placeholder="Čárový kód">
-      <label>Alternativní názvy</label><textarea id="synonyms" rows="2" placeholder="Jiné zápisy názvu, oddělené čárkou"></textarea>
-      <label>Poznámka</label><textarea id="notes" rows="2"></textarea>
-      <label><input id="active" type="checkbox" checked style="width:auto"> Aktivně sledovat</label>
-      <div class="row"><button type="submit">Uložit produkt</button><button type="button" class="secondary" onclick="resetForm()">Vyčistit</button></div>
-    </form></section>
-  </div>
-  <section class="panel" style="margin-top:16px"><h2>Sledované obchody</h2><div class="stores"><span class="store">Kaufland</span><span class="store">BILLA</span><span class="store">PENNY</span><span class="store">Albert</span></div><p class="muted">Zatím jde o katalog. Automatický import letáků a akčních cen bude doplněn v dalších verzích.</p></section>
+<header class="head"><div><h1>Martha's Deal Tracker</h1><p class="muted">Osobní katalog produktů, které chceš hlídat v akcích.</p></div><span class="tag">v0.2.0 · ČESKÁ REPUBLIKA</span></header>
+<section class="stats">
+ <div class="card"><div class="muted">Všechny produkty</div><div class="num" id="total">0</div></div>
+ <div class="card"><div class="muted">Aktivně sledované</div><div class="num" id="active">0</div></div>
+ <div class="card"><div class="muted">Aktuální nabídky</div><div class="num" id="offers">0</div></div>
+ <div class="card"><div class="muted">Historické nabídky</div><div class="num" id="history">0</div></div>
+</section>
+<section class="panel">
+ <div class="section-head"><h2>Aktuální nabídky napříč obchody</h2><label class="check"><input id="showHistory" type="checkbox"> Zobrazit i historii</label></div>
+ <div id="offerList"><div class="empty">Zatím nejsou zaznamenané žádné nabídky.</div></div>
+</section>
+<div class="layout">
+ <section class="panel"><div class="row"><h2 style="flex:1">Sledované produkty</h2><input id="search" placeholder="Hledat…" style="max-width:220px"></div><div id="products"><div class="empty">Načítám…</div></div></section>
+ <section class="panel"><h2 id="productFormTitle">Přidat produkt</h2><form id="productForm">
+ <input id="productId" type="hidden"><label>Název produktu *</label><input id="name" required maxlength="200" placeholder="Např. Máslo 250 g">
+ <label>Značka</label><input id="brand" placeholder="Např. Madeta"><label>Balení</label><input id="package" placeholder="250 g">
+ <label>Kategorie</label><input id="category" placeholder="Mléčné výrobky"><label>EAN (volitelné)</label><input id="ean" maxlength="32" placeholder="Čárový kód">
+ <label>Alternativní názvy</label><textarea id="synonyms" rows="2" placeholder="Jiné zápisy názvu, oddělené čárkou"></textarea>
+ <label>Poznámka</label><textarea id="notes" rows="2"></textarea><label class="check"><input id="productActive" type="checkbox" checked> Aktivně sledovat</label>
+ <div class="row"><button type="submit">Uložit produkt</button><button type="button" class="secondary" onclick="resetProductForm()">Vyčistit</button></div>
+ </form></section>
+</div>
+<section class="panel" style="margin-top:16px"><h2 id="offerFormTitle">Zaznamenat nabídku</h2><form id="offerForm">
+ <input id="offerId" type="hidden"><label>Produkt *</label><select id="offerProduct" required></select>
+ <label>Obchod *</label><select id="offerStore" required><option>Kaufland</option><option>BILLA</option><option>PENNY</option><option>Albert</option></select>
+ <div class="row"><div style="flex:1"><label>Akční cena (Kč) *</label><input id="offerPrice" type="number" min="0.01" step="0.01" required placeholder="99.90"></div><div style="flex:1"><label>Běžná cena (Kč)</label><input id="regularPrice" type="number" min="0.01" step="0.01" placeholder="129.90"></div></div>
+ <div class="row"><div style="flex:1"><label>Platnost od</label><input id="validFrom" type="date"></div><div style="flex:1"><label>Platnost do</label><input id="validTo" type="date"></div></div>
+ <label>Odkaz na zdroj (volitelné)</label><input id="sourceUrl" type="url" placeholder="https://…">
+ <div class="row"><button type="submit">Uložit nabídku</button><button type="button" class="secondary" onclick="resetOfferForm()">Vyčistit</button></div>
+ <p class="muted">Nabídky se ukládají samostatně pro každý obchod. Historie se nemaže po skončení akce.</p>
+ </form></section>
 </main>
 <script>
-let products=[];
+let products=[], offers=[];
 const $=id=>document.getElementById(id);
 async function api(url,options={}){const r=await fetch(url,{headers:{'Content-Type':'application/json',...(options.headers||{})},...options});if(!r.ok){let d={};try{d=await r.json()}catch{}throw new Error(d.detail||'HTTP '+r.status)}return r.status===204?null:r.json()}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-async function load(){try{products=await api('/api/products?q='+encodeURIComponent($('search').value));render();const s=await api('/api/stats');$('total').textContent=s.products;$('active').textContent=s.active_products;$('offers').textContent=s.offers}catch(e){$('products').textContent='Chyba: '+e.message}}
-function render(){$('products').innerHTML=products.length?products.map(p=>'<div class="product"><div><strong>'+esc(p.name)+'</strong><div class="muted">'+esc([p.brand,p.package,p.category].filter(Boolean).join(' · ')||'Bez dalších údajů')+' · '+(p.active?'Aktivní':'Pozastaveno')+'</div></div><div class="actions"><button class="secondary" onclick="editProduct('+p.id+')">Upravit</button><button class="danger" onclick="removeProduct('+p.id+')">Smazat</button></div></div>').join(''):'<div class="empty">Zatím tu nejsou žádné produkty. Přidej první pomocí formuláře.</div>'}
-function resetForm(){$('form').reset();$('productId').value='';$('active').checked=true;$('formTitle').textContent='Přidat produkt'}
-function editProduct(id){const p=products.find(x=>x.id===id);if(!p)return;$('productId').value=p.id;for(const k of ['name','brand','package','category','ean','synonyms','notes'])$(k).value=p[k]||'';$('active').checked=p.active;$('formTitle').textContent='Upravit produkt';window.scrollTo({top:0,behavior:'smooth'})}
+function dateText(s){return s?new Date(s).toLocaleDateString('cs-CZ'):'neuvedeno'}
+function dateInput(s){return s?new Date(s).toISOString().slice(0,10):''}
+async function load(){try{
+ products=await api('/api/products?q='+encodeURIComponent($('search').value));renderProducts();fillProductSelect();
+ const all=await api('/api/offers');offers=all;renderOffers();
+ const st=await api('/api/stats');$('total').textContent=st.products;$('active').textContent=st.active_products;$('offers').textContent=st.current_offers;$('history').textContent=st.offers-st.current_offers;
+ }catch(e){$('offerList').textContent='Chyba načítání: '+e.message}}
+function renderProducts(){$('products').innerHTML=products.length?products.map(p=>'<div class="product"><div><strong>'+esc(p.name)+'</strong><div class="muted">'+esc([p.brand,p.package,p.category].filter(Boolean).join(' · ')||'Bez dalších údajů')+' · '+(p.active?'Aktivní':'Pozastaveno')+'</div></div><div class="actions"><button class="secondary" onclick="editProduct('+p.id+')">Upravit</button><button class="danger" onclick="removeProduct('+p.id+')">Smazat</button></div></div>').join(''):'<div class="empty">Zatím tu nejsou žádné produkty.</div>'}
+function fillProductSelect(){const selected=$('offerProduct').value;$('offerProduct').innerHTML=products.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' · '+esc(p.package||'')+'</option>').join('');if(products.some(p=>String(p.id)===selected))$('offerProduct').value=selected}
+function renderOffers(){const visible=offers.filter(o=>$('showHistory').checked||o.is_active);if(!visible.length){$('offerList').innerHTML='<div class="empty">Zatím nejsou zaznamenané žádné '+($('showHistory').checked?'nabídky':'aktuální nabídky')+'. Nabídku můžeš přidat formulářem níže.</div>';return}
+ const groups=new Map();for(const o of visible){if(!groups.has(o.product_id))groups.set(o.product_id,[]);groups.get(o.product_id).push(o)}
+ $('offerList').innerHTML=[...groups.entries()].map(([id,list])=>{list.sort((a,b)=>Number(b.is_active)-Number(a.is_active)||a.price-b.price);return '<div style="padding:13px 0;border-bottom:1px solid var(--line)"><strong>'+esc(list[0].product_name)+'</strong><div class="muted" style="margin:3px 0 10px">'+esc([list[0].product_brand,list[0].product_package,list[0].product_ean?'EAN '+list[0].product_ean:''].filter(Boolean).join(' · '))+'</div><div class="offers">'+list.map((o,i)=>'<article class="offer '+(i===0&&o.is_active?'best':'')+'"><div class="offer-head"><strong>'+esc(o.store)+'</strong>'+(i===0&&o.is_active?'<span class="best-label">NEJNIŽŠÍ CENA</span>':(!o.is_active?'<span class="muted">Historie</span>':''))+'</div><div class="price">'+Number(o.price).toLocaleString('cs-CZ',{minimumFractionDigits:2,maximumFractionDigits:2})+' Kč</div><div class="muted">'+(o.regular_price?'Běžně '+Number(o.regular_price).toLocaleString('cs-CZ')+' Kč'+(o.discount_percent?' · −'+o.discount_percent+' %':''):'')+'</div><div class="muted" style="font-size:12px;margin:7px 0">Platnost: '+dateText(o.valid_from)+' – '+dateText(o.valid_to)+'</div>'+(o.source_url?'<a href="'+esc(o.source_url)+'" target="_blank" rel="noopener">Zdroj nabídky</a>':'')+'<div class="actions" style="margin-top:9px"><button class="secondary" onclick="editOffer('+o.id+')">Upravit</button><button class="danger" onclick="removeOffer('+o.id+')">Smazat</button></div></article>').join('')+'</div></div>'}).join('')}
+function resetProductForm(){$('productForm').reset();$('productId').value='';$('productActive').checked=true;$('productFormTitle').textContent='Přidat produkt'}
+function editProduct(id){const p=products.find(x=>x.id===id);if(!p)return;$('productId').value=p.id;for(const k of ['name','brand','package','category','ean','synonyms','notes'])$(k).value=p[k]||'';$('productActive').checked=p.active;$('productFormTitle').textContent='Upravit produkt';$('productForm').scrollIntoView({behavior:'smooth'})}
 async function removeProduct(id){if(!confirm('Opravdu smazat tento produkt?'))return;try{await api('/api/products/'+id,{method:'DELETE'});await load()}catch(e){alert(e.message)}}
-$('form').addEventListener('submit',async e=>{e.preventDefault();const id=$('productId').value;const payload={};for(const k of ['name','brand','package','category','ean','synonyms','notes'])payload[k]=$(k).value.trim()||null;payload.active=$('active').checked;try{await api('/api/products'+(id?'/'+id:''),{method:id?'PUT':'POST',body:JSON.stringify(payload)});resetForm();await load()}catch(e){alert(e.message)}});
-let timer;$('search').addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(load,250)});load();
+$('productForm').addEventListener('submit',async e=>{e.preventDefault();const id=$('productId').value,payload={};for(const k of ['name','brand','package','category','ean','synonyms','notes'])payload[k]=$(k).value.trim()||null;payload.active=$('productActive').checked;try{await api('/api/products'+(id?'/'+id:''),{method:id?'PUT':'POST',body:JSON.stringify(payload)});resetProductForm();await load()}catch(e){alert(e.message)}});
+function resetOfferForm(){$('offerForm').reset();$('offerId').value='';$('offerFormTitle').textContent='Zaznamenat nabídku'}
+function editOffer(id){const o=offers.find(x=>x.id===id);if(!o)return;$('offerId').value=o.id;$('offerProduct').value=o.product_id;$('offerStore').value=o.store;$('offerPrice').value=o.price;$('regularPrice').value=o.regular_price??'';$('validFrom').value=dateInput(o.valid_from);$('validTo').value=dateInput(o.valid_to);$('sourceUrl').value=o.source_url||'';$('offerFormTitle').textContent='Upravit nabídku';$('offerForm').scrollIntoView({behavior:'smooth'})}
+async function removeOffer(id){if(!confirm('Smazat tuto nabídku i z cenové historie?'))return;try{await api('/api/offers/'+id,{method:'DELETE'});await load()}catch(e){alert(e.message)}}
+$('offerForm').addEventListener('submit',async e=>{e.preventDefault();if(!products.length){alert('Nejprve přidej produkt.');return}const id=$('offerId').value;const payload={product_id:Number($('offerProduct').value),store:$('offerStore').value,price:Number($('offerPrice').value),regular_price:$('regularPrice').value?Number($('regularPrice').value):null,valid_from:$('validFrom').value?$('validFrom').value+'T00:00:00':null,valid_to:$('validTo').value?$('validTo').value+'T23:59:59':null,source_url:$('sourceUrl').value.trim()||null};try{await api('/api/offers'+(id?'/'+id:''),{method:id?'PUT':'POST',body:JSON.stringify(payload)});resetOfferForm();await load()}catch(e){alert(e.message)}});
+$('search').addEventListener('input',()=>{clearTimeout(window.searchTimer);window.searchTimer=setTimeout(load,250)});$('showHistory').addEventListener('change',renderOffers);load();
 </script></body></html>

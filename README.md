@@ -2,42 +2,64 @@
 
 Personal, self-hosted tracker for promotions on selected Czech supermarket products.
 
-**Supported stores (planned):** Kaufland, BILLA, PENNY and Albert.  
+**Supported stores:** Kaufland, BILLA, PENNY and Albert.  
 **Market:** Czech Republic.
 
-> Current status: **early development / v0.1.0**. This release focuses on the product catalogue. Automatic flyer collection, offer matching, price history and Home Assistant publishing are not implemented yet.
+> Current status: **early development / v0.2.0**. The product catalogue, manual offer entry, multi-store offer comparison and offer history are implemented. Automatic retailer collection and Home Assistant publishing are not implemented yet.
 
-## Goals
+## Features
 
-- Maintain a personal watchlist of products (name, brand, package, EAN and aliases).
-- Collect publicly available promotions from supported Czech retailers.
-- Match offers to watched products and compare prices.
-- Keep offer validity dates and price history.
-- Expose data through a REST API and MQTT for Home Assistant.
-- Run independently of Home Assistant on a small Debian server or Proxmox LXC.
+- Product watchlist with name, brand, package, EAN and aliases.
+- Separate offers for each product and retailer.
+- Offer price, optional regular price, validity dates and source URL.
+- Current offers shown for every store, sorted by price; lowest current price is highlighted.
+- Expired and future offers are retained and can be shown as history.
+- REST API and responsive web UI.
 
-## Planned architecture
+## Architecture
 
-- Python + FastAPI backend
-- SQLite initially; database layer designed to allow a future migration
-- Independent retailer collectors
-- Web UI
-- MQTT publisher and optional Home Assistant add-on/integration
+- Python + FastAPI
+- SQLAlchemy + SQLite
+- Independent retailer collectors (planned)
+- MQTT publisher and optional Home Assistant add-on/integration (planned)
+
+## Run locally
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+DEAL_TRACKER_DATA="$PWD/data" uvicorn app.main:app --host 0.0.0.0 --port 8088
+```
+
+Open `http://localhost:8088`; interactive API documentation is at `/docs`.
+
+For the systemd deployment, keep the database outside the Git checkout, for example `/var/lib/marthas-deal-tracker`.
+
+## API
+
+- `GET /api/health` – health and application version.
+- `GET /api/config` – supported retailers and market.
+- `GET /api/stats` – product and offer counts.
+- `GET /api/products` – product catalogue.
+- `POST /api/products`, `PUT /api/products/{id}`, `DELETE /api/products/{id}` – catalogue management.
+- `GET /api/offers?active=true` – current offers.
+- `GET /api/offers?active=false` – expired or not-yet-valid offers.
+- `GET /api/offers` – all offers by default; optionally filter with `product_id`.
+- `POST /api/offers`, `PUT /api/offers/{id}`, `DELETE /api/offers/{id}` – offer management.
+
+An offer belongs to exactly one product and one store. Multiple offers for the same product, including multiple stores, are supported. Deleting a product that has offer history is blocked to protect that history; deactivate the product instead.
 
 ## Roadmap
 
 | Version | Scope |
 |---|---|
 | 0.1.x | Product catalogue, REST API and basic web UI |
-| 0.2.x | First verified retailer collector and offer storage |
-| 0.3.x | Additional retailers and PDF/OCR fallback |
-| 0.4.x | Product matching, price comparison and history |
+| 0.2.x | Offer storage, manual offer management, multi-store comparison and history |
+| 0.3.x | First verified retailer collector, then additional retailers and PDF/OCR fallback |
+| 0.4.x | Product matching, price comparison and history improvements |
 | 0.5.x | MQTT publishing and Home Assistant dashboard |
 | 1.0.0 | Stable self-hosted release and deployment documentation |
-
-## Development
-
-Requirements and setup instructions will be added with the first application commit.
 
 ## Data sources and responsible use
 

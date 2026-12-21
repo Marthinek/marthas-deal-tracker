@@ -1,10 +1,11 @@
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -20,7 +21,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Martha's Deal Tracker", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Martha's Deal Tracker", version="0.2.0", lifespan=lifespan)
 STATIC_DIR = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -39,6 +40,82 @@ class ProductIn(BaseModel):
 class ProductOut(ProductIn):
     model_config = ConfigDict(from_attributes=True)
     id: int
+
+
+class OfferIn(BaseModel):
+    product_id: int
+    store: str
+    price: float = Field(gt=0, le=1000000)
+    regular_price: float | None = Field(default=None, gt=0, le=1000000)
+    valid_from: datetime | None = None
+    valid_to: datetime | None = None
+    source_url: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("store")
+    @classmethod
+    def validate_store(cls, value: str) -> str:
+        normalized = value.strip()
+        match = next((store for store in STORES if store.casefold() == normalized.casefold()), None)
+        if not match:
+            raise ValueError("Nepodporovaný obchod.")
+        return match
+
+    @field_validator("source_url")
+    @classmethod
+    def validate_source_url(cls, value: str | None) -> str | None:
+        if value and not value.startswith(("https://", "http://")):
+            raise ValueError("Zdrojový odkaz musí začínat http:// nebo https://.")
+        return value
+
+
+class OfferOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    product_id: int
+    product_name: str
+    product_brand: str | None
+    product_package: str | None
+    product_ean: str | None
+    store: str
+    price: float
+    regular_price: float | None
+    valid_from: datetime | None
+    valid_to: datetime | None
+    source_url: str | None
+    imported_at: datetime
+    is_active: bool
+    discount_percent: float | None
+
+
+def offer_to_dict(offer: Offer) -> dict:
+    now = datetime.now(timezone.utc)
+    start = offer.valid_from
+    end = offer.valid_to
+    if start and start.tzinfo is None:
+        start = start.replace(tzinfo=timezone.utc)
+    if end and end.tzinfo is None:
+        end = end.replace(tzinfo=timezone.utc)
+    active = (start is None or start <= now) and (end is None or end >= now)
+    discount = None
+    if offer.regular_price and offer.regular_price > offer.price:
+        discount = round((1 - offer.price / offer.regular_price) * 100, 1)
+    return {
+        "id": offer.id,
+        "product_id": offer.product_id,
+        "product_name": offer.product.name,
+        "product_brand": offer.product.brand,
+        "product_package": offer.product.package,
+        "product_ean": offer.product.ean,
+        "store": offer.store,
+        "price": offer.price,
+        "regular_price": offer.regular_price,
+        "valid_from": offer.valid_from,
+        "valid_to": offer.valid_to,
+        "source_url": offer.source_url,
+        "imported_at": offer.imported_at,
+        "is_active": active,
+        "discount_percent": discount,
+    }
 
 
 @app.get("/", include_in_schema=False)
@@ -61,7 +138,14 @@ def stats(db: Session = Depends(get_db)):
     total = db.scalar(select(func.count(Product.id))) or 0
     active = db.scalar(select(func.count(Product.id)).where(Product.active.is_(True))) or 0
     offers = db.scalar(select(func.count(Offer.id))) or 0
-    return {"products": total, "active_products": active, "offers": offers}
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    current_offers = db.scalar(
+        select(func.count(Offer.id)).where(
+            (Offer.valid_from.is_(None) | (Offer.valid_from <= now)),
+            (Offer.valid_to.is_(None) | (Offer.valid_to >= now)),
+        )
+    ) or 0
+    return {"products": total, "active_products": active, "offers": offers, "current_offers": current_offers}
 
 
 @app.get("/api/products", response_model=list[ProductOut])
@@ -69,11 +153,7 @@ def list_products(q: str | None = None, active: bool | None = None, db: Session 
     stmt = select(Product).order_by(Product.name.collate("NOCASE"))
     if q and q.strip():
         term = f"%{q.strip()}%"
-        stmt = stmt.where(or_(
-            Product.name.ilike(term),
-            Product.brand.ilike(term),
-            Product.synonyms.ilike(term),
-        ))
+        stmt = stmt.where(or_(Product.name.ilike(term), Product.brand.ilike(term), Product.synonyms.ilike(term)))
     if active is not None:
         stmt = stmt.where(Product.active == active)
     return list(db.scalars(stmt).all())
@@ -98,9 +178,7 @@ def update_product(product_id: int, payload: ProductIn, db: Session = Depends(ge
     if not product:
         raise HTTPException(status_code=404, detail="Produkt nebyl nalezen.")
     if payload.ean:
-        duplicate = db.scalar(select(Product).where(
-            Product.ean == payload.ean, Product.id != product_id
-        ))
+        duplicate = db.scalar(select(Product).where(Product.ean == payload.ean, Product.id != product_id))
         if duplicate:
             raise HTTPException(status_code=409, detail="Tento EAN už má přiřazený jiný produkt.")
     for key, value in payload.model_dump().items():
@@ -115,5 +193,62 @@ def delete_product(product_id: int, db: Session = Depends(get_db)):
     product = db.get(Product, product_id)
     if not product:
         raise HTTPException(status_code=404, detail="Produkt nebyl nalezen.")
+    if db.scalar(select(func.count(Offer.id)).where(Offer.product_id == product_id)):
+        raise HTTPException(status_code=409, detail="Produkt má cenovou historii. Nejprve pozastav jeho sledování; nabídky zůstávají zachované.")
     db.delete(product)
+    db.commit()
+
+
+@app.get("/api/offers", response_model=list[OfferOut])
+def list_offers(
+    active: bool | None = Query(default=None, description="True = pouze právě platné nabídky; false = historické/neplatné; vynecháno = všechny."),
+    product_id: int | None = None,
+    db: Session = Depends(get_db),
+):
+    stmt = select(Offer).join(Product).order_by(Offer.price.asc(), Offer.store.asc())
+    if product_id is not None:
+        stmt = stmt.where(Offer.product_id == product_id)
+    offers = list(db.scalars(stmt).all())
+    result = [offer_to_dict(offer) for offer in offers]
+    if active is not None:
+        result = [item for item in result if item["is_active"] is active]
+    return result
+
+
+@app.post("/api/offers", response_model=OfferOut, status_code=201)
+def create_offer(payload: OfferIn, db: Session = Depends(get_db)):
+    product = db.get(Product, payload.product_id)
+    if not product:
+        raise HTTPException(status_code=404, detail="Produkt nebyl nalezen.")
+    if payload.valid_from and payload.valid_to and payload.valid_to < payload.valid_from:
+        raise HTTPException(status_code=422, detail="Konec platnosti nesmí být před začátkem.")
+    offer = Offer(**payload.model_dump())
+    db.add(offer)
+    db.commit()
+    db.refresh(offer)
+    return offer_to_dict(offer)
+
+
+@app.put("/api/offers/{offer_id}", response_model=OfferOut)
+def update_offer(offer_id: int, payload: OfferIn, db: Session = Depends(get_db)):
+    offer = db.get(Offer, offer_id)
+    if not offer:
+        raise HTTPException(status_code=404, detail="Nabídka nebyla nalezena.")
+    if not db.get(Product, payload.product_id):
+        raise HTTPException(status_code=404, detail="Produkt nebyl nalezen.")
+    if payload.valid_from and payload.valid_to and payload.valid_to < payload.valid_from:
+        raise HTTPException(status_code=422, detail="Konec platnosti nesmí být před začátkem.")
+    for key, value in payload.model_dump().items():
+        setattr(offer, key, value)
+    db.commit()
+    db.refresh(offer)
+    return offer_to_dict(offer)
+
+
+@app.delete("/api/offers/{offer_id}", status_code=204)
+def delete_offer(offer_id: int, db: Session = Depends(get_db)):
+    offer = db.get(Offer, offer_id)
+    if not offer:
+        raise HTTPException(status_code=404, detail="Nabídka nebyla nalezena.")
+    db.delete(offer)
     db.commit()
