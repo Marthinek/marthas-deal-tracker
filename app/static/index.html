@@ -22,7 +22,7 @@
   </style>
 </head>
 <body><main>
-<header class="head"><div><h1>Martha's Deal Tracker</h1><p class="muted">Osobní katalog produktů, které chceš hlídat v akcích.</p></div><span class="tag">v0.4.5 · ČESKÁ REPUBLIKA</span></header>
+<header class="head"><div><h1>Martha's Deal Tracker</h1><p class="muted">Osobní katalog produktů, které chceš hlídat v akcích.</p></div><span class="tag">v0.4.6 · ČESKÁ REPUBLIKA</span></header>
 <section class="stats">
  <div class="card"><div class="muted">Všechny produkty</div><div class="num" id="total">0</div></div>
  <div class="card"><div class="muted">Aktivně sledované</div><div class="num" id="active">0</div></div>
@@ -82,7 +82,7 @@ async function loadLoyaltySettings(){try{const data=await api('/api/settings/loy
 async function saveLoyaltySettings(){const programs={Albert:$('loyaltyAlbert').checked,Kaufland:$('loyaltyKaufland').checked,PENNY:$('loyaltyPenny').checked,BILLA:$('loyaltyBilla').checked};const button=$('saveLoyaltySettings');button.disabled=true;try{await api('/api/settings/loyalty',{method:'PUT',body:JSON.stringify({programs})});loyaltyEnabled=programs;renderOffers();$('loyaltySettingsStatus').textContent='Nastavení věrnostních programů bylo uloženo.'}catch(e){$('loyaltySettingsStatus').textContent='Uložení selhalo: '+e.message}finally{button.disabled=false}}
 $('saveLoyaltySettings').addEventListener('click',saveLoyaltySettings);
 function savedOfferLoyaltyLabel(o){if(!o.loyalty_program)return '';const store=loyaltyProgramStore[o.loyalty_program];const enabled=store?!!loyaltyEnabled[store]:false;return '<div class="muted">'+(enabled?'Věrnostní cena je podle nastavení dostupná.':'Podmíněná cena – příslušný program nemáš označený jako používaný.')+'</div>'}
-function loyaltyPreviewLabel(o){return o.loyalty_required?'<div class="muted">'+esc(o.loyalty_status_label||('Podmínka: '+(o.loyalty_program||'věrnostní program')) )+'</div>':''}
+function loyaltyPreviewLabel(o){if(!o.loyalty_required)return '';const certainty=o.loyalty_confidence==='high'?'potvrzená formulace':(o.loyalty_confidence==='medium'?'obecná formulace – ověřit':'k ověření');return '<div class="muted">'+esc(o.loyalty_status_label||('Podmínka: '+(o.loyalty_program||'věrnostní program')))+' · '+certainty+(o.loyalty_matched_phrase?' ('+esc(o.loyalty_matched_phrase)+')':'')+'</div>'}
 async function load(){try{
  products=await api('/api/products?q='+encodeURIComponent($('search').value));renderProducts();fillProductSelect();
  const all=await api('/api/offers');offers=all;renderOffers();
