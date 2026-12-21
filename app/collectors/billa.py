@@ -60,10 +60,10 @@ class PageLinksParser(HTMLParser):
             self._current = None
 
 
-def _fetch(url: str, timeout: int = 25) -> tuple[bytes, str]:
-    request = Request(url, headers={"User-Agent": "MarthasDealTracker/0.4.2 (personal price tracker)"})
+def _fetch(url: str, timeout: int = 25) -> tuple[bytes, str, int]:
+    request = Request(url, headers={"User-Agent": "MarthasDealTracker/0.4.3 (personal price tracker)"})
     with urlopen(request, timeout=timeout) as response:
-        return response.read(), response.headers.get("Content-Type", "")
+        return response.read(), response.headers.get("Content-Type", ""), getattr(response, "status", 200)
 
 
 def _is_billa_page(url: str) -> bool:
@@ -82,7 +82,7 @@ def _discover_flyers() -> list[dict]:
         if page_url in visited_pages:
             continue
         visited_pages.add(page_url)
-        raw, _ = _fetch(page_url)
+        raw, _, _ = _fetch(page_url)
         html = raw.decode("utf-8", errors="replace")
         parser = PageLinksParser()
         parser.feed(html)
@@ -146,17 +146,49 @@ def collect_billa(products: list) -> dict:
     candidates = []
     scanned_documents = 0
     failed_documents = 0
+    document_diagnostics = []
 
     for flyer in flyers:
+        diagnostic = {
+            "label": flyer["label"],
+            "url": flyer["url"],
+            "status": "pending",
+        }
         try:
-            pdf_bytes, content_type = _fetch(flyer["url"], timeout=35)
+            pdf_bytes, content_type, http_status = _fetch(flyer["url"], timeout=35)
+            diagnostic["http_status"] = http_status
+            diagnostic["content_type"] = content_type or None
+            diagnostic["size_bytes"] = len(pdf_bytes)
             if "pdf" not in content_type.casefold() and not pdf_bytes.startswith(b"%PDF"):
+                diagnostic.update({
+                    "status": "not_pdf",
+                    "error": "Server nevrátil PDF dokument.",
+                })
+                failed_documents += 1
+                document_diagnostics.append(diagnostic)
                 continue
             pages = _extract_pdf_text(pdf_bytes)
             scanned_documents += 1
-        except Exception:
+            text_pages = len(pages)
+            text_chars = sum(len(page_text) for _, page_text in pages)
+            diagnostic.update({
+                "status": "scanned" if text_chars else "no_text",
+                "page_count": len(PdfReader(io.BytesIO(pdf_bytes)).pages),
+                "text_pages": text_pages,
+                "text_characters": text_chars,
+            })
+            if not text_chars:
+                diagnostic["error"] = "PDF neobsahuje extrahovatelný text; může jít o obrazový leták."
+        except Exception as exc:
             failed_documents += 1
+            diagnostic.update({
+                "status": "failed",
+                "error_type": type(exc).__name__,
+                "error": str(exc)[:300] or "Neznámá chyba při načítání nebo parsování PDF.",
+            })
+            document_diagnostics.append(diagnostic)
             continue
+        document_diagnostics.append(diagnostic)
 
         all_text = " ".join(text for _, text in pages)
         valid_from, valid_to = _parse_dates(all_text)
@@ -212,6 +244,7 @@ def collect_billa(products: list) -> dict:
         "scanned_documents": scanned_documents,
         "failed_documents": failed_documents,
         "discovered_documents": len(flyers),
+        "document_diagnostics": document_diagnostics,
         "matched_count": len(unique),
         "offers": list(unique.values()),
         "message": (
