@@ -5,7 +5,7 @@ Personal, self-hosted tracker for promotions on selected Czech supermarket produ
 **Supported stores:** Kaufland, BILLA, PENNY and Albert.  
 **Market:** Czech Republic.
 
-> Current status: **early development / v0.2.0**. The product catalogue, manual offer entry, multi-store offer comparison and offer history are implemented. Automatic retailer collection and Home Assistant publishing are not implemented yet.
+> Current status: **early development / v0.3.1**. The product catalogue, manual offer entry, multi-store offer comparison and offer history are implemented. A first read-only Kaufland collector preview is available; automated import and other retailers are not implemented yet.
 
 ## Features
 
@@ -14,7 +14,7 @@ Personal, self-hosted tracker for promotions on selected Czech supermarket produ
 - Offer price, optional regular price, validity dates and source URL.
 - Current offers shown for every store, sorted by price; lowest current price is highlighted.
 - Expired and future offers are retained and can be shown as history.
-- REST API and responsive web UI.
+- REST API and responsive web UI.\n- Read-only Kaufland offer search preview; suggestions require verification before saving.
 
 ## Architecture
 
@@ -40,7 +40,7 @@ For the systemd deployment, keep the database outside the Git checkout, for exam
 
 - `GET /api/health` – health and application version.
 - `GET /api/config` – supported retailers and market.
-- `GET /api/stats` – product and offer counts.
+- `GET /api/stats` – product and offer counts.\n- `GET /api/collectors/kaufland/preview` – fetch public Kaufland listing and return candidate matches without writing to the database.
 - `GET /api/products` – product catalogue.
 - `POST /api/products`, `PUT /api/products/{id}`, `DELETE /api/products/{id}` – catalogue management.
 - `GET /api/offers?active=true` – current offers.
@@ -56,7 +56,7 @@ An offer belongs to exactly one product and one store. Multiple offers for the s
 |---|---|
 | 0.1.x | Product catalogue, REST API and basic web UI |
 | 0.2.x | Offer storage, manual offer management, multi-store comparison and history |
-| 0.3.x | First verified retailer collector, then additional retailers and PDF/OCR fallback |
+| 0.3.x | Kaufland read-only collector preview; verified offer import and further retailers follow |
 | 0.4.x | Product matching, price comparison and history improvements |
 | 0.5.x | MQTT publishing and Home Assistant dashboard |
 | 1.0.0 | Stable self-hosted release and deployment documentation |
