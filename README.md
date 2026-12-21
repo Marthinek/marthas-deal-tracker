@@ -5,7 +5,7 @@ Personal, self-hosted tracker for promotions on selected Czech supermarket produ
 **Supported stores:** Kaufland, BILLA, PENNY and Albert.  
 **Market:** Czech Republic.
 
-> Current status: **early development / v0.4.5**. The product catalogue, manual offer entry, multi-store offer comparison and offer history are implemented. Read-only Kaufland, PENNY, Albert and BILLA collector previews are available; automated import and other retailers are not implemented yet.
+> Current status: **early development / v0.4.6**. The product catalogue, manual offer entry, multi-store offer comparison and offer history are implemented. Read-only Kaufland, PENNY, Albert and BILLA collector previews are available; automated import and other retailers are not implemented yet.
 
 ## Features
 
@@ -13,6 +13,7 @@ Personal, self-hosted tracker for promotions on selected Czech supermarket produ
 - Separate offers for each product and retailer.
 - Offer price, optional regular price, separate loyalty price/program, validity dates and source URL.
 - Persistent per-store loyalty-program preferences for Můj Albert, Kaufland Card, PENNY karta and BILLA klub; all disabled by default.
+- Shared Czech loyalty-wording detection with confidence levels; ambiguous price roles remain manual-review items.
 - Current offers shown for every store, sorted by price; lowest current price is highlighted.
 - Expired and future offers are retained and can be shown as history.
 - REST API and responsive web UI.
@@ -71,6 +72,7 @@ An offer belongs to exactly one product and one store. Multiple offers for the s
 | 0.4.3 | BILLA PDF download and text-extraction diagnostics |
 | 0.4.4 | Fix decoding and validation of BILLA flyer PDF URLs |
 | 0.4.5 | Persistent loyalty-program settings and separate loyalty prices |
+| 0.4.6 | Shared Czech loyalty-condition wording detection and confidence labels |
 | 0.4.x | Further retailer collectors and matching improvements |
 | 0.5.x | MQTT publishing and Home Assistant dashboard |
 | 1.0.0 | Stable self-hosted release and deployment documentation |
