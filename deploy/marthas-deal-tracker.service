@@ -1,0 +1,16 @@
+[Unit]
+Description=Martha's Deal Tracker API
+After=network.target
+
+[Service]
+Type=simple
+User=dealtracker
+Group=dealtracker
+WorkingDirectory=/opt/marthas-deal-tracker
+Environment=DEAL_TRACKER_DATA=/var/lib/marthas-deal-tracker
+ExecStart=/opt/marthas-deal-tracker/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8088
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
