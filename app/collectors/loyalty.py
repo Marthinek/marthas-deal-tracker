@@ -14,7 +14,7 @@ SPECIFIC_MARKERS = {
     "Albert": ("muj albert", "albert aplikaci", "aplikaci albert", "v aplikaci muj albert"),
     "Kaufland": ("kaufland card", "kartou kaufland", "s kaufland card"),
     "PENNY": ("penny karta", "kartou penny", "penny aplikaci", "aplikaci penny"),
-    "BILLA": ("billa klub", "klubova cena", "s billa klubem", "billa klubem"),
+    "BILLA": ("billa klub", "s billa klubem", "billa klubem"),
 }
 GENERIC_MARKERS = (
     "pouze s kartou", "jen s kartou", "s vernostni kartou",
