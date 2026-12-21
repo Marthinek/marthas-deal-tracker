@@ -22,7 +22,7 @@
   </style>
 </head>
 <body><main>
-<header class="head"><div><h1>Martha's Deal Tracker</h1><p class="muted">Osobní katalog produktů, které chceš hlídat v akcích.</p></div><span class="tag">v0.4.2 · ČESKÁ REPUBLIKA</span></header>
+<header class="head"><div><h1>Martha's Deal Tracker</h1><p class="muted">Osobní katalog produktů, které chceš hlídat v akcích.</p></div><span class="tag">v0.4.3 · ČESKÁ REPUBLIKA</span></header>
 <section class="stats">
  <div class="card"><div class="muted">Všechny produkty</div><div class="num" id="total">0</div></div>
  <div class="card"><div class="muted">Aktivně sledované</div><div class="num" id="active">0</div></div>
@@ -114,12 +114,16 @@ async function scanAlbert(){
 }
 $('scanAlbert').addEventListener('click',scanAlbert);
 
+function renderBillaDiagnostics(items){
+ if(!items.length)return '';
+ return '<details style="margin:10px 0"><summary>Diagnostika PDF dokumentů ('+items.length+')</summary>'+items.map(d=>'<div class="offer" style="margin:7px 0"><strong>'+esc(d.label||'BILLA leták')+' · '+esc(d.status)+'</strong><div class="muted">HTTP: '+esc(d.http_status??'—')+' · '+esc(d.content_type||'typ neznámý')+' · '+Number(d.size_bytes||0).toLocaleString('cs-CZ')+' B</div><div class="muted">Stran: '+esc(d.page_count??'—')+' · stran s textem: '+esc(d.text_pages??'—')+' · znaků: '+Number(d.text_characters||0).toLocaleString('cs-CZ')+'</div>'+(d.error?'<div class="muted">Chyba: '+esc(d.error_type?d.error_type+': '+d.error:d.error)+'</div>':'')+'<a href="'+esc(d.url)+'" target="_blank" rel="noopener">Otevřít dokument</a></div>').join('')+'</details>';
+}
 async function scanBilla(){
  const button=$('scanBilla'), box=$('billaResults');button.disabled=true;button.textContent='Vyhledávám…';box.textContent='Načítám oficiální letáky BILLA a prohledávám jejich PDF…';
  try{
   const result=await api('/api/collectors/billa/preview');
-  if(!result.offers.length){box.innerHTML='<div class="empty">V prohledaných PDF letácích nebyla nalezena jednoznačná shoda s aktivně sledovanými produkty. Nalezené PDF: '+Number(result.discovered_documents||0)+', prohledáno: '+Number(result.scanned_documents||0)+', nedostupné: '+Number(result.failed_documents||0)+'.</div><p class="muted">'+esc(result.message)+'</p>';return}
-  box.innerHTML='<p class="muted">Nalezeno návrhů: '+result.matched_count+'. PDF: '+Number(result.scanned_documents||0)+' / '+Number(result.discovered_documents||0)+'. '+esc(result.message)+'</p>'+result.offers.map(o=>'<article class="offer" style="margin:8px 0"><strong>'+esc(o.product_name)+'</strong><div class="price">'+Number(o.price).toLocaleString('cs-CZ',{minimumFractionDigits:2})+' Kč</div><div class="muted">'+esc(o.matched_text)+'</div><div class="muted">'+(o.loyalty_required?'Cena může vyžadovat BILLA klub. ':'')+esc(o.price_note||'')+'</div><a href="'+esc(o.source_url)+'" target="_blank" rel="noopener">Otevřít leták BILLA</a><div class="muted">Strana '+Number(o.flyer_page)+'. Platnost: '+dateText(o.valid_from)+' – '+dateText(o.valid_to)+'. Před uložením ověřit.</div></article>').join('');
+  if(!result.offers.length){box.innerHTML='<div class="empty">V prohledaných PDF letácích nebyla nalezena jednoznačná shoda s aktivně sledovanými produkty. Nalezené PDF: '+Number(result.discovered_documents||0)+', prohledáno: '+Number(result.scanned_documents||0)+', nedostupné/neplatné: '+Number(result.failed_documents||0)+'.</div><p class="muted">'+esc(result.message)+'</p>'+renderBillaDiagnostics(result.document_diagnostics||[]);return}
+  box.innerHTML='<p class="muted">Nalezeno návrhů: '+result.matched_count+'. PDF: '+Number(result.scanned_documents||0)+' / '+Number(result.discovered_documents||0)+'. '+esc(result.message)+'</p>'+renderBillaDiagnostics(result.document_diagnostics||[])+result.offers.map(o=>'<article class="offer" style="margin:8px 0"><strong>'+esc(o.product_name)+'</strong><div class="price">'+Number(o.price).toLocaleString('cs-CZ',{minimumFractionDigits:2})+' Kč</div><div class="muted">'+esc(o.matched_text)+'</div><div class="muted">'+(o.loyalty_required?'Cena může vyžadovat BILLA klub. ':'')+esc(o.price_note||'')+'</div><a href="'+esc(o.source_url)+'" target="_blank" rel="noopener">Otevřít leták BILLA</a><div class="muted">Strana '+Number(o.flyer_page)+'. Platnost: '+dateText(o.valid_from)+' – '+dateText(o.valid_to)+'. Před uložením ověřit.</div></article>').join('');
  }catch(e){box.textContent='Chyba při vyhledávání: '+e.message}
  finally{button.disabled=false;button.textContent='Vyhledat v BILLE'}
 }
