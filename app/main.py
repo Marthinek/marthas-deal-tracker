@@ -2,7 +2,6 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
-import re
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
@@ -25,12 +24,6 @@ LOYALTY_PROGRAMS = {
     "Kaufland": "Kaufland Card",
     "PENNY": "PENNY karta",
     "BILLA": "BILLA klub",
-}
-LOYALTY_MARKERS = {
-    "Albert": re.compile(r"m[uů]j\s+albert|albert\s+aplikac|v\s+aplikaci\s+albert", re.I),
-    "Kaufland": re.compile(r"kaufland\s*card|s\s+kartou\s+kaufland", re.I),
-    "PENNY": re.compile(r"penny\s+karta|penny\s+aplikac|s\s+kartou\s+penny", re.I),
-    "BILLA": re.compile(r"billa\s*klub|klubov[áa]\s+cena|s\s+billa\s+klub", re.I),
 }
 LOCAL_TZ = ZoneInfo("Europe/Prague")
 
