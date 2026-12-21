@@ -70,8 +70,11 @@ def collect_albert(products: list) -> dict:
     html = _fetch(SOURCE_URL).decode("utf-8", errors="replace")
     parser = PdfLinkParser()
     parser.feed(html)
+    # Some Albert pages expose flyer links in embedded page data rather than
+    # ordinary anchors, so inspect quoted URL values as a secondary source.
+    embedded_links = re.findall(r"""["']([^"']+\\.pdf(?:\\?[^"']*)?)["']""", html, re.I)
     links = []
-    for raw_link in parser.links:
+    for raw_link in parser.links + embedded_links:
         url = urljoin(SOURCE_URL, raw_link.replace("&amp;", "&"))
         if urlparse(url).scheme == "https" and url not in links:
             links.append(url)
