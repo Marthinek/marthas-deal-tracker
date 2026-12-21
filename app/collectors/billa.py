@@ -21,9 +21,9 @@ STORE = "BILLA"
 LOCAL_TZ = ZoneInfo("Europe/Prague")
 PRICE_RE = re.compile(r"(?<!\d)(\d{1,4}[,.]\d{2})\s*Kč", re.I)
 DATE_RE = re.compile(
-    r"(?:od\s*(?:po|út|ut|st|čt|ct|pá|pa|so|ne)?\s*)?"
+    r"(?:od\s*(?:pondělí|úterý|středa|čtvrtek|pátek|sobota|neděle)?\s*)?"
     r"(\d{1,2})\.\s*(\d{1,2})\.\s*"
-    r"(?:do|[-–])\s*(?:po|út|ut|st|čt|ct|pá|pa|so|ne)?\s*"
+    r"(?:do|[-–])\s*(?:pondělí|úterý|středa|čtvrtek|pátek|sobota|neděle)?\s*"
     r"(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})",
     re.I,
 )
@@ -73,12 +73,12 @@ def _is_billa_page(url: str) -> bool:
 
 def _discover_flyers() -> list[dict]:
     """Follow official BILLA flyer tabs and collect their linked PDF downloads."""
-    queue = [SOURCE_URL, "https://www.billa.cz/letaky-billa"]
+    queue = [(SOURCE_URL, "Aktuální letáky"), ("https://www.billa.cz/letaky-billa", "Letáky do prodejen")]
     visited_pages: set[str] = set()
     flyers: list[dict] = []
 
     while queue and len(visited_pages) < 6 and len(flyers) < 12:
-        page_url = queue.pop(0)
+        page_url, page_label = queue.pop(0)
         if page_url in visited_pages:
             continue
         visited_pages.add(page_url)
@@ -94,16 +94,16 @@ def _discover_flyers() -> list[dict]:
             label = link["text"]
             if ".pdf" in target.casefold():
                 if target.startswith("https://") and not any(x["url"] == target for x in flyers):
-                    flyers.append({"url": target, "label": label or "BILLA leták"})
+                    flyers.append({"url": target, "label": label or page_label or "BILLA leták"})
             elif _is_billa_page(target) and (
                 "letaky-billa" in target.casefold() or "akcni-letaky" in target.casefold()
             ) and target not in visited_pages and target not in queue:
-                queue.append(target)
+                queue.append((target, label or page_label))
 
         for raw_url in embedded:
             target = urljoin(page_url, raw_url.replace("&amp;", "&"))
             if target.startswith("https://") and not any(x["url"] == target for x in flyers):
-                flyers.append({"url": target, "label": "BILLA leták"})
+                flyers.append({"url": target, "label": page_label or "BILLA leták"})
 
     return flyers[:12]
 
@@ -161,7 +161,7 @@ def collect_billa(products: list) -> dict:
         all_text = " ".join(text for _, text in pages)
         valid_from, valid_to = _parse_dates(all_text)
         flyer_label = flyer["label"]
-        flyer_is_club = bool(re.search(r"billa\s*klub", flyer_label + " " + all_text, re.I))
+        flyer_is_club = bool(re.search(r"billa\s*klub", flyer_label, re.I))
 
         for product in products:
             if not product.active:
