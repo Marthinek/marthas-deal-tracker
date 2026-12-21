@@ -8,7 +8,7 @@
     *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf4fb;font:15px system-ui,sans-serif}
     main{max-width:1100px;margin:auto;padding:28px 18px}.head{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap}
     h1{margin:0;font-size:26px}h2{font-size:18px;margin:0 0 15px}.muted{color:var(--muted)}.tag{color:var(--accent);border:1px solid #28644f;padding:6px 10px;border-radius:20px;font-size:12px}
-    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px}
+    .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:22px 0}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px}
     .num{font-size:27px;font-weight:700;margin-top:5px}.layout{display:grid;grid-template-columns:1.35fr 1fr;gap:16px;margin-top:16px}
     .row{display:flex;gap:9px;align-items:center}.row input{flex:1}
     input,textarea,select{width:100%;background:#0b1422;color:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;margin:5px 0 11px}
@@ -22,15 +22,16 @@
   </style>
 </head>
 <body><main>
-<header class="head"><div><h1>Martha's Deal Tracker</h1><p class="muted">Osobní katalog produktů, které chceš hlídat v akcích.</p></div><span class="tag">v0.2.0 · ČESKÁ REPUBLIKA</span></header>
+<header class="head"><div><h1>Martha's Deal Tracker</h1><p class="muted">Osobní katalog produktů, které chceš hlídat v akcích.</p></div><span class="tag">v0.3.0 · ČESKÁ REPUBLIKA</span></header>
 <section class="stats">
  <div class="card"><div class="muted">Všechny produkty</div><div class="num" id="total">0</div></div>
  <div class="card"><div class="muted">Aktivně sledované</div><div class="num" id="active">0</div></div>
- <div class="card"><div class="muted">Aktuální nabídky</div><div class="num" id="offers">0</div></div>
- <div class="card"><div class="muted">Historické nabídky</div><div class="num" id="history">0</div></div>
+ <div class="card"><div class="muted">Právě probíhají</div><div class="num" id="offers">0</div></div>
+ <div class="card"><div class="muted">Připravované</div><div class="num" id="upcoming">0</div></div>
+ <div class="card"><div class="muted">Ukončené</div><div class="num" id="history">0</div></div>
 </section>
 <section class="panel">
- <div class="section-head"><h2>Aktuální nabídky napříč obchody</h2><label class="check"><input id="showHistory" type="checkbox"> Zobrazit i historii</label></div>
+ <div class="section-head"><h2>Nabídky napříč obchody</h2><label class="check"><input id="showHistory" type="checkbox"> Zobrazit i ukončené nabídky</label></div>
  <div id="offerList"><div class="empty">Zatím nejsou zaznamenané žádné nabídky.</div></div>
 </section>
 <div class="layout">
@@ -64,13 +65,13 @@ function dateInput(s){return s?new Date(s).toISOString().slice(0,10):''}
 async function load(){try{
  products=await api('/api/products?q='+encodeURIComponent($('search').value));renderProducts();fillProductSelect();
  const all=await api('/api/offers');offers=all;renderOffers();
- const st=await api('/api/stats');$('total').textContent=st.products;$('active').textContent=st.active_products;$('offers').textContent=st.current_offers;$('history').textContent=st.offers-st.current_offers;
+ const st=await api('/api/stats');$('total').textContent=st.products;$('active').textContent=st.active_products;$('offers').textContent=st.current_offers;$('upcoming').textContent=st.upcoming_offers;$('history').textContent=st.expired_offers;
  }catch(e){$('offerList').textContent='Chyba načítání: '+e.message}}
 function renderProducts(){$('products').innerHTML=products.length?products.map(p=>'<div class="product"><div><strong>'+esc(p.name)+'</strong><div class="muted">'+esc([p.brand,p.package,p.category].filter(Boolean).join(' · ')||'Bez dalších údajů')+' · '+(p.active?'Aktivní':'Pozastaveno')+'</div></div><div class="actions"><button class="secondary" onclick="editProduct('+p.id+')">Upravit</button><button class="danger" onclick="removeProduct('+p.id+')">Smazat</button></div></div>').join(''):'<div class="empty">Zatím tu nejsou žádné produkty.</div>'}
 function fillProductSelect(){const selected=$('offerProduct').value;$('offerProduct').innerHTML=products.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' · '+esc(p.package||'')+'</option>').join('');if(products.some(p=>String(p.id)===selected))$('offerProduct').value=selected}
-function renderOffers(){const visible=offers.filter(o=>$('showHistory').checked||o.is_active);if(!visible.length){$('offerList').innerHTML='<div class="empty">Zatím nejsou zaznamenané žádné '+($('showHistory').checked?'nabídky':'aktuální nabídky')+'. Nabídku můžeš přidat formulářem níže.</div>';return}
+function renderOffers(){const visible=offers.filter(o=>$('showHistory').checked||o.status!=='expired');if(!visible.length){$('offerList').innerHTML='<div class="empty">Zatím nejsou zaznamenané žádné '+($('showHistory').checked?'nabídky':'probíhající ani připravované nabídky')+'. Nabídku můžeš přidat formulářem níže.</div>';return}
  const groups=new Map();for(const o of visible){if(!groups.has(o.product_id))groups.set(o.product_id,[]);groups.get(o.product_id).push(o)}
- $('offerList').innerHTML=[...groups.entries()].map(([id,list])=>{list.sort((a,b)=>Number(b.is_active)-Number(a.is_active)||a.price-b.price);return '<div style="padding:13px 0;border-bottom:1px solid var(--line)"><strong>'+esc(list[0].product_name)+'</strong><div class="muted" style="margin:3px 0 10px">'+esc([list[0].product_brand,list[0].product_package,list[0].product_ean?'EAN '+list[0].product_ean:''].filter(Boolean).join(' · '))+'</div><div class="offers">'+list.map((o,i)=>'<article class="offer '+(i===0&&o.is_active?'best':'')+'"><div class="offer-head"><strong>'+esc(o.store)+'</strong>'+(i===0&&o.is_active?'<span class="best-label">NEJNIŽŠÍ CENA</span>':(!o.is_active?'<span class="muted">Historie</span>':''))+'</div><div class="price">'+Number(o.price).toLocaleString('cs-CZ',{minimumFractionDigits:2,maximumFractionDigits:2})+' Kč</div><div class="muted">'+(o.regular_price?'Běžně '+Number(o.regular_price).toLocaleString('cs-CZ')+' Kč'+(o.discount_percent?' · −'+o.discount_percent+' %':''):'')+'</div><div class="muted" style="font-size:12px;margin:7px 0">Platnost: '+dateText(o.valid_from)+' – '+dateText(o.valid_to)+'</div>'+(o.source_url?'<a href="'+esc(o.source_url)+'" target="_blank" rel="noopener">Zdroj nabídky</a>':'')+'<div class="actions" style="margin-top:9px"><button class="secondary" onclick="editOffer('+o.id+')">Upravit</button><button class="danger" onclick="removeOffer('+o.id+')">Smazat</button></div></article>').join('')+'</div></div>'}).join('')}
+ $('offerList').innerHTML=[...groups.entries()].map(([id,list])=>{const rank={current:0,upcoming:1,expired:2};list.sort((a,b)=>(rank[a.status]??3)-(rank[b.status]??3)||a.price-b.price);return '<div style="padding:13px 0;border-bottom:1px solid var(--line)"><strong>'+esc(list[0].product_name)+'</strong><div class="muted" style="margin:3px 0 10px">'+esc([list[0].product_brand,list[0].product_package,list[0].product_ean?'EAN '+list[0].product_ean:''].filter(Boolean).join(' · '))+'</div><div class="offers">'+list.map((o,i)=>'<article class="offer '+(i===0&&o.is_active?'best':'')+'"><div class="offer-head"><strong>'+esc(o.store)+'</strong>'+(o.status==='current'&&i===list.findIndex(x=>x.status==='current')?'<span class="best-label">NEJNIŽŠÍ AKTUÁLNÍ CENA</span>':(o.status==='upcoming'?'<span class="muted">PŘIPRAVOVANÁ</span>':(o.status==='expired'?'<span class="muted">UKONČENÁ</span>':'')))+'</div><div class="price">'+Number(o.price).toLocaleString('cs-CZ',{minimumFractionDigits:2,maximumFractionDigits:2})+' Kč</div><div class="muted">'+(o.regular_price?'Běžně '+Number(o.regular_price).toLocaleString('cs-CZ')+' Kč'+(o.discount_percent?' · −'+o.discount_percent+' %':''):'')+'</div><div class="muted" style="font-size:12px;margin:7px 0">Platnost: '+dateText(o.valid_from)+' – '+dateText(o.valid_to)+'</div>'+(o.source_url?'<a href="'+esc(o.source_url)+'" target="_blank" rel="noopener">Zdroj nabídky</a>':'')+'<div class="actions" style="margin-top:9px"><button class="secondary" onclick="editOffer('+o.id+')">Upravit</button><button class="danger" onclick="removeOffer('+o.id+')">Smazat</button></div></article>').join('')+'</div></div>'}).join('')}
 function resetProductForm(){$('productForm').reset();$('productId').value='';$('productActive').checked=true;$('productFormTitle').textContent='Přidat produkt'}
 function editProduct(id){const p=products.find(x=>x.id===id);if(!p)return;$('productId').value=p.id;for(const k of ['name','brand','package','category','ean','synonyms','notes'])$(k).value=p[k]||'';$('productActive').checked=p.active;$('productFormTitle').textContent='Upravit produkt';$('productForm').scrollIntoView({behavior:'smooth'})}
 async function removeProduct(id){if(!confirm('Opravdu smazat tento produkt?'))return;try{await api('/api/products/'+id,{method:'DELETE'});await load()}catch(e){alert(e.message)}}
