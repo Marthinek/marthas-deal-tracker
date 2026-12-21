@@ -162,7 +162,7 @@ def _price_for_product_line(line: str) -> tuple[float, str] | None:
 
 def _product_blocks(page_text: str, product, max_lines: int = 6) -> list[str]:
     """Build short forward-only text blocks anchored by the first product-name term."""
-    lines = [re.sub(r"\\s+", " ", item).strip() for item in page_text.splitlines()]
+    lines = [re.sub(r"\s+", " ", item).strip() for item in page_text.splitlines()]
     terms = [term for term in normalize(product.name).split() if len(term) > 2]
     if not terms:
         return []
