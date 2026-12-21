@@ -22,7 +22,7 @@
   </style>
 </head>
 <body><main>
-<header class="head"><div><h1>Martha's Deal Tracker</h1><p class="muted">Osobní katalog produktů, které chceš hlídat v akcích.</p></div><span class="tag">v0.3.0 · ČESKÁ REPUBLIKA</span></header>
+<header class="head"><div><h1>Martha's Deal Tracker</h1><p class="muted">Osobní katalog produktů, které chceš hlídat v akcích.</p></div><span class="tag">v0.3.1 · ČESKÁ REPUBLIKA</span></header>
 <section class="stats">
  <div class="card"><div class="muted">Všechny produkty</div><div class="num" id="total">0</div></div>
  <div class="card"><div class="muted">Aktivně sledované</div><div class="num" id="active">0</div></div>
@@ -34,6 +34,7 @@
  <div class="section-head"><h2>Nabídky napříč obchody</h2><label class="check"><input id="showHistory" type="checkbox"> Zobrazit i ukončené nabídky</label></div>
  <div id="offerList"><div class="empty">Zatím nejsou zaznamenané žádné nabídky.</div></div>
 </section>
+<section class="panel" style="margin-top:16px"><div class="section-head"><h2>Automatické vyhledávání</h2><button type="button" id="scanKaufland">Vyhledat v Kauflandu</button></div><p class="muted">Zatím pouze kontrolní náhled. Nalezené shody se automaticky neukládají do cenové historie.</p><div id="kauflandResults" class="empty">Vyhledávání zatím nebylo spuštěno.</div></section>
 <div class="layout">
  <section class="panel"><div class="row"><h2 style="flex:1">Sledované produkty</h2><input id="search" placeholder="Hledat…" style="max-width:220px"></div><div id="products"><div class="empty">Načítám…</div></div></section>
  <section class="panel"><h2 id="productFormTitle">Přidat produkt</h2><form id="productForm">
@@ -80,5 +81,15 @@ function resetOfferForm(){$('offerForm').reset();$('offerId').value='';$('offerF
 function editOffer(id){const o=offers.find(x=>x.id===id);if(!o)return;$('offerId').value=o.id;$('offerProduct').value=o.product_id;$('offerStore').value=o.store;$('offerPrice').value=o.price;$('regularPrice').value=o.regular_price??'';$('validFrom').value=dateInput(o.valid_from);$('validTo').value=dateInput(o.valid_to);$('sourceUrl').value=o.source_url||'';$('offerFormTitle').textContent='Upravit nabídku';$('offerForm').scrollIntoView({behavior:'smooth'})}
 async function removeOffer(id){if(!confirm('Smazat tuto nabídku i z cenové historie?'))return;try{await api('/api/offers/'+id,{method:'DELETE'});await load()}catch(e){alert(e.message)}}
 $('offerForm').addEventListener('submit',async e=>{e.preventDefault();if(!products.length){alert('Nejprve přidej produkt.');return}const id=$('offerId').value;const payload={product_id:Number($('offerProduct').value),store:$('offerStore').value,price:Number($('offerPrice').value),regular_price:$('regularPrice').value?Number($('regularPrice').value):null,valid_from:$('validFrom').value?$('validFrom').value+'T00:00:00':null,valid_to:$('validTo').value?$('validTo').value+'T23:59:59':null,source_url:$('sourceUrl').value.trim()||null};try{await api('/api/offers'+(id?'/'+id:''),{method:id?'PUT':'POST',body:JSON.stringify(payload)});resetOfferForm();await load()}catch(e){alert(e.message)}});
+async function scanKaufland(){
+ const button=$('scanKaufland'), box=$('kauflandResults');button.disabled=true;button.textContent='Vyhledávám…';box.textContent='Načítám veřejnou nabídku Kauflandu…';
+ try{
+  const result=await api('/api/collectors/kaufland/preview');
+  if(!result.offers.length){box.innerHTML='<div class="empty">V aktuálně načtené nabídce nebyla nalezena jednoznačná shoda s aktivně sledovanými produkty.</div>';return}
+  box.innerHTML='<p class="muted">Nalezeno návrhů: '+result.matched_count+'. '+esc(result.message)+'</p>'+result.offers.map(o=>'<article class="offer" style="margin:8px 0"><strong>'+esc(o.product_name)+'</strong><div class="price">'+Number(o.price).toLocaleString('cs-CZ',{minimumFractionDigits:2})+' Kč</div><div class="muted">'+esc(o.matched_text)+'</div><a href="'+esc(o.source_url)+'" target="_blank" rel="noopener">Otevřít zdroj</a><div class="muted">Platnost zatím nebyla spolehlivě určena – nabídka není uložena.</div></article>').join('');
+ }catch(e){box.textContent='Chyba při vyhledávání: '+e.message}
+ finally{button.disabled=false;button.textContent='Vyhledat v Kauflandu'}
+}
+$('scanKaufland').addEventListener('click',scanKaufland);
 $('search').addEventListener('input',()=>{clearTimeout(window.searchTimer);window.searchTimer=setTimeout(load,250)});$('showHistory').addEventListener('change',renderOffers);load();
 </script></body></html>
