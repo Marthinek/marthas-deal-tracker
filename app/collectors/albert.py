@@ -19,7 +19,6 @@ from pypdf import PdfReader
 SOURCE_URL = "https://www.albert.cz/aktualni-letaky"
 STORE = "Albert"
 LOCAL_TZ = ZoneInfo("Europe/Prague")
-PDF_RE = re.compile(r"""https?://[^\s"'<>]+?\.pdf(?:\?[^\s"'<>]*)?|(?:href|src)\s*=\s*["']([^"']+\.pdf(?:\?[^"']*)?)["']""", re.I)
 PRICE_RE = re.compile(r"(?<!\d)(\d{1,4}[,.]\d{2})\s*Kč", re.I)
 
 
@@ -72,7 +71,7 @@ def collect_albert(products: list) -> dict:
     parser.feed(html)
     # Some Albert pages expose flyer links in embedded page data rather than
     # ordinary anchors, so inspect quoted URL values as a secondary source.
-    embedded_links = re.findall(r"""["']([^"']+\\.pdf(?:\\?[^"']*)?)["']""", html, re.I)
+    embedded_links = re.findall(r"""["']([^"']+\.pdf(?:\?[^"']*)?)["']""", html, re.I)
     links = []
     for raw_link in parser.links + embedded_links:
         url = urljoin(SOURCE_URL, raw_link.replace("&amp;", "&"))
