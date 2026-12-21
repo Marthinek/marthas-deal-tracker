@@ -5,13 +5,14 @@ Personal, self-hosted tracker for promotions on selected Czech supermarket produ
 **Supported stores:** Kaufland, BILLA, PENNY and Albert.  
 **Market:** Czech Republic.
 
-> Current status: **early development / v0.4.4**. The product catalogue, manual offer entry, multi-store offer comparison and offer history are implemented. Read-only Kaufland, PENNY, Albert and BILLA collector previews are available; automated import and other retailers are not implemented yet.
+> Current status: **early development / v0.4.5**. The product catalogue, manual offer entry, multi-store offer comparison and offer history are implemented. Read-only Kaufland, PENNY, Albert and BILLA collector previews are available; automated import and other retailers are not implemented yet.
 
 ## Features
 
 - Product watchlist with name, brand, package, EAN and aliases.
 - Separate offers for each product and retailer.
-- Offer price, optional regular price, validity dates and source URL.
+- Offer price, optional regular price, separate loyalty price/program, validity dates and source URL.
+- Persistent per-store loyalty-program preferences for Můj Albert, Kaufland Card, PENNY karta and BILLA klub; all disabled by default.
 - Current offers shown for every store, sorted by price; lowest current price is highlighted.
 - Expired and future offers are retained and can be shown as history.
 - REST API and responsive web UI.
@@ -42,6 +43,7 @@ For the systemd deployment, keep the database outside the Git checkout, for exam
 
 - `GET /api/health` – health and application version.
 - `GET /api/config` – supported retailers and market.
+- `GET /api/settings/loyalty` and `PUT /api/settings/loyalty` – read and update persistent loyalty-program preferences.
 - `GET /api/stats` – product and offer counts.
 - `GET /api/collectors/kaufland/preview` – fetch public Kaufland listing and return candidate matches without writing to the database.
 - `GET /api/collectors/penny/preview` – fetch public PENNY listing and return candidate matches without writing to the database.
@@ -52,7 +54,7 @@ For the systemd deployment, keep the database outside the Git checkout, for exam
 - `GET /api/offers?active=true` – current offers.
 - `GET /api/offers?active=false` – expired or not-yet-valid offers.
 - `GET /api/offers` – all offers by default; optionally filter with `product_id`.
-- `POST /api/offers`, `PUT /api/offers/{id}`, `DELETE /api/offers/{id}` – offer management.
+- `POST /api/offers`, `PUT /api/offers/{id}`, `DELETE /api/offers/{id}` – offer management, including optional loyalty price and program.
 
 An offer belongs to exactly one product and one store. Multiple offers for the same product, including multiple stores, are supported. Deleting a product that has offer history is blocked to protect that history; deactivate the product instead.
 
@@ -66,6 +68,7 @@ An offer belongs to exactly one product and one store. Multiple offers for the s
 | 0.4.0 | PENNY read-only collector preview |
 | 0.4.1 | Albert PDF flyer preview; candidates require manual verification |
 | 0.4.2 | BILLA PDF flyer preview; candidates require manual verification |\n| 0.4.3 | BILLA PDF download and text-extraction diagnostics |\n| 0.4.4 | Fix decoding and validation of BILLA flyer PDF URLs |
+| 0.4.5 | Persistent loyalty-program settings and separate loyalty prices |
 | 0.4.x | Further retailer collectors and matching improvements |
 | 0.5.x | MQTT publishing and Home Assistant dashboard |
 | 1.0.0 | Stable self-hosted release and deployment documentation |
