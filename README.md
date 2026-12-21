@@ -45,7 +45,8 @@ For the systemd deployment, keep the database outside the Git checkout, for exam
 - `GET /api/stats` – product and offer counts.
 - `GET /api/collectors/kaufland/preview` – fetch public Kaufland listing and return candidate matches without writing to the database.
 - `GET /api/collectors/penny/preview` – fetch public PENNY listing and return candidate matches without writing to the database.
-- `GET /api/collectors/albert/preview` – scan public Albert flyer PDFs and return text-based candidate matches without writing to the database.\n- `GET /api/collectors/billa/preview` – discover and scan public BILLA flyer PDFs, including BILLA klub flyers, without writing to the database.
+- `GET /api/collectors/albert/preview` – scan public Albert flyer PDFs and return text-based candidate matches without writing to the database.
+- `GET /api/collectors/billa/preview` – discover and scan public BILLA flyer PDFs, including BILLA klub flyers, without writing to the database.
 - `GET /api/products` – product catalogue.
 - `POST /api/products`, `PUT /api/products/{id}`, `DELETE /api/products/{id}` – catalogue management.
 - `GET /api/offers?active=true` – current offers.
@@ -63,7 +64,8 @@ An offer belongs to exactly one product and one store. Multiple offers for the s
 | 0.2.x | Offer storage, manual offer management, multi-store comparison and history |
 | 0.3.x | Kaufland read-only collector preview |
 | 0.4.0 | PENNY read-only collector preview |
-| 0.4.1 | Albert PDF flyer preview; candidates require manual verification |\n| 0.4.2 | BILLA PDF flyer preview; candidates require manual verification |
+| 0.4.1 | Albert PDF flyer preview; candidates require manual verification |
+| 0.4.2 | BILLA PDF flyer preview; candidates require manual verification |
 | 0.4.x | Further retailer collectors and matching improvements |
 | 0.5.x | MQTT publishing and Home Assistant dashboard |
 | 1.0.0 | Stable self-hosted release and deployment documentation |
