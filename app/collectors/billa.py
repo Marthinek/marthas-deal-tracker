@@ -60,8 +60,8 @@ class PageLinksParser(HTMLParser):
             self._current = None
 
 
-def _fetch(url: str, timeout: int = 25) -> tuple[bytes, str]:
-    request = Request(url, headers={"User-Agent": "MarthasDealTracker/0.4.2 (personal price tracker)"})
+def _fetch(url: str, timeout: int = 25) -> tuple[bytes, str, int]:
+    request = Request(url, headers={"User-Agent": "MarthasDealTracker/0.4.3 (personal price tracker)"})
     with urlopen(request, timeout=timeout) as response:
         return response.read(), response.headers.get("Content-Type", ""), getattr(response, "status", 200)
 
