@@ -63,7 +63,7 @@ function dateText(s){return s?new Date(s).toLocaleDateString('cs-CZ'):'neuvedeno
 function dateInput(s){return s?new Date(s).toISOString().slice(0,10):''}
 async function load(){try{
  products=await api('/api/products?q='+encodeURIComponent($('search').value));renderProducts();fillProductSelect();
- const all=await api('/api/offers?active=null');offers=all;renderOffers();
+ const all=await api('/api/offers');offers=all;renderOffers();
  const st=await api('/api/stats');$('total').textContent=st.products;$('active').textContent=st.active_products;$('offers').textContent=st.current_offers;$('history').textContent=st.offers-st.current_offers;
  }catch(e){$('offerList').textContent='Chyba načítání: '+e.message}}
 function renderProducts(){$('products').innerHTML=products.length?products.map(p=>'<div class="product"><div><strong>'+esc(p.name)+'</strong><div class="muted">'+esc([p.brand,p.package,p.category].filter(Boolean).join(' · ')||'Bez dalších údajů')+' · '+(p.active?'Aktivní':'Pozastaveno')+'</div></div><div class="actions"><button class="secondary" onclick="editProduct('+p.id+')">Upravit</button><button class="danger" onclick="removeProduct('+p.id+')">Smazat</button></div></div>').join(''):'<div class="empty">Zatím tu nejsou žádné produkty.</div>'}
