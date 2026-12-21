@@ -1,8 +1,4 @@
-"""Read-only BILLA CZ flyer collector.
-
-Discovers PDF flyers linked from BILLA's official public flyer pages and
-extracts selectable PDF text. Suggestions are for manual review only.
-"""
+"""Read-only BILLA CZ flyer collector with conservative line-level price matching."""
 from __future__ import annotations
 
 import io
@@ -21,6 +17,8 @@ SOURCE_URL = "https://www.billa.cz/akcni-letaky"
 STORE = "BILLA"
 LOCAL_TZ = ZoneInfo("Europe/Prague")
 PRICE_RE = re.compile(r"(?<!\d)(\d{1,4}[,.]\d{2})\s*Kč", re.I)
+UNIT_PRICE_RE = re.compile(r"100\s*g\s*=\s*(\d{1,4}[,.]\d{2})\s*Kč", re.I)
+PACKAGE_RE = re.compile(r"(?<!\d)(\d{2,4})\s*g\b", re.I)
 DATE_RE = re.compile(
     r"(?:od\s*(?:pondělí|úterý|středa|čtvrtek|pátek|sobota|neděle)?\s*)?"
     r"(\d{1,2})\.\s*(\d{1,2})\.\s*"
@@ -28,7 +26,6 @@ DATE_RE = re.compile(
     r"(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})",
     re.I,
 )
-LOYALTY_RE = re.compile(r"billa\s*klub|klubov[áa]\s+cena|s\s+billa\s+klub", re.I)
 
 
 def normalize(value: str) -> str:
@@ -54,10 +51,8 @@ class PageLinksParser(HTMLParser):
 
     def handle_endtag(self, tag):
         if tag == "a" and self._current is not None:
-            self.links.append({
-                "href": self._current["href"],
-                "text": re.sub(r"\s+", " ", self._current["text"]).strip(),
-            })
+            self.links.append({"href": self._current["href"],
+                               "text": re.sub(r"\s+", " ", self._current["text"]).strip()})
             self._current = None
 
 
@@ -68,19 +63,10 @@ def _fetch(url: str, timeout: int = 25) -> tuple[bytes, str, int]:
 
 
 def _decode_url(value: str) -> str:
-    """Decode HTML entities and JavaScript-style escaped URL characters."""
     value = unescape(value.strip().strip("\"'"))
     value = value.replace(r"\/", "/")
-    value = re.sub(
-        r"\\u([0-9a-fA-F]{4})",
-        lambda match: chr(int(match.group(1), 16)),
-        value,
-    )
-    value = re.sub(
-        r"\\x([0-9a-fA-F]{2})",
-        lambda match: chr(int(match.group(1), 16)),
-        value,
-    )
+    value = re.sub(r"\\u([0-9a-fA-F]{4})", lambda match: chr(int(match.group(1), 16)), value)
+    value = re.sub(r"\\x([0-9a-fA-F]{2})", lambda match: chr(int(match.group(1), 16)), value)
     return value.strip()
 
 
@@ -91,20 +77,14 @@ def _is_billa_page(url: str) -> bool:
 
 def _is_flyer_pdf(url: str) -> bool:
     parsed = urlparse(url)
-    return (
-        parsed.scheme == "https"
-        and parsed.netloc.casefold() == "view.publitas.com"
-        and parsed.path.casefold().endswith(".pdf")
-    )
+    return parsed.scheme == "https" and parsed.netloc.casefold() == "view.publitas.com" and parsed.path.casefold().endswith(".pdf")
 
 
 def _discover_flyers() -> list[dict]:
-    """Follow official BILLA flyer tabs and collect their linked PDF downloads."""
     queue = [(SOURCE_URL, "Aktuální letáky"), ("https://www.billa.cz/letaky-billa", "Letáky do prodejen")]
     visited_pages: set[str] = set()
     flyers: list[dict] = []
     flyer_urls: set[str] = set()
-
     while queue and len(visited_pages) < 6 and len(flyers) < 12:
         page_url, page_label = queue.pop(0)
         if page_url in visited_pages:
@@ -114,51 +94,34 @@ def _discover_flyers() -> list[dict]:
         page_html = raw.decode("utf-8", errors="replace")
         parser = PageLinksParser()
         parser.feed(page_html)
-
-        # CMS data may contain JSON-style escaped slashes (\/ and \u002F).
         embedded = re.findall(r"""["']([^"']+\.pdf(?:\?[^"']*)?)["']""", page_html, re.I)
-
         for link in parser.links:
-            decoded_href = _decode_url(link["href"])
-            target = urljoin(page_url, decoded_href)
-            label = link["text"]
+            target = urljoin(page_url, _decode_url(link["href"]))
             if _is_flyer_pdf(target):
                 if target not in flyer_urls:
                     flyer_urls.add(target)
-                    flyers.append({"url": target, "label": label or page_label or "BILLA leták"})
-            elif _is_billa_page(target) and (
-                "letaky-billa" in target.casefold() or "akcni-letaky" in target.casefold()
-            ) and target not in visited_pages and all(item[0] != target for item in queue):
-                queue.append((target, label or page_label))
-
+                    flyers.append({"url": target, "label": link["text"] or page_label or "BILLA leták"})
+            elif _is_billa_page(target) and ("letaky-billa" in target.casefold() or "akcni-letaky" in target.casefold()) and target not in visited_pages and all(item[0] != target for item in queue):
+                queue.append((target, link["text"] or page_label))
         for raw_url in embedded:
-            decoded_url = _decode_url(raw_url)
-            target = urljoin(page_url, decoded_url)
+            target = urljoin(page_url, _decode_url(raw_url))
             if _is_flyer_pdf(target) and target not in flyer_urls:
                 flyer_urls.add(target)
                 flyers.append({"url": target, "label": page_label or "BILLA leták"})
-
     return flyers[:12]
 
 
 def _matches(product, text: str) -> bool:
-    haystack = normalize(text)
+    haystack = normalize(text).split()
     terms = [term for term in normalize(product.name).split() if len(term) > 2]
     synonyms = [normalize(item) for item in (product.synonyms or "").split(",") if item.strip()]
-    if not terms:
-        return False
-    hits = sum(term in haystack.split() for term in terms)
-    return hits >= min(2, len(terms)) or any(item and item in haystack for item in synonyms)
+    return bool(terms) and (sum(term in haystack for term in terms) >= min(2, len(terms)) or any(item and item in " ".join(haystack) for item in synonyms))
 
 
 def _extract_pdf_text(pdf_bytes: bytes) -> list[tuple[int, str]]:
     reader = PdfReader(io.BytesIO(pdf_bytes))
-    pages = []
-    for page_number, page in enumerate(reader.pages, start=1):
-        text = page.extract_text() or ""
-        if text.strip():
-            pages.append((page_number, re.sub(r"[ \t]+", " ", text)))
-    return pages
+    return [(number, re.sub(r"[ \t]+", " ", page.extract_text() or ""))
+            for number, page in enumerate(reader.pages, start=1) if (page.extract_text() or "").strip()]
 
 
 def _parse_dates(text: str):
@@ -174,115 +137,90 @@ def _parse_dates(text: str):
     return start, end
 
 
+def _price_for_product_line(line: str) -> tuple[float, str] | None:
+    """Return a pack price only when its relationship to the product is explicit."""
+    unit = UNIT_PRICE_RE.search(line)
+    package = PACKAGE_RE.search(line)
+    if unit and package:
+        unit_price = float(unit.group(1).replace(",", "."))
+        grams = int(package.group(1))
+        if grams >= 25:
+            return round(unit_price * grams / 100, 2), "Cena přepočtená z ceny za 100 g podle uvedené gramáže."
+        return None
+    # If a unit-price expression is present but package size is absent, do not
+    # mistake the unit price for the whole pack price.
+    if re.search(r"100\s*g\s*=", line, re.I):
+        return None
+    prices = [float(value.replace(",", ".")) for value in PRICE_RE.findall(line)]
+    if len(prices) == 1:
+        return prices[0], "Jedna cena uvedená přímo na řádku produktu; ověřit v letáku."
+    return None
+
+
 def collect_billa(products: list) -> dict:
     flyers = _discover_flyers()
     candidates = []
-    scanned_documents = 0
-    failed_documents = 0
+    scanned_documents = failed_documents = 0
     document_diagnostics = []
-
     for flyer in flyers:
-        diagnostic = {
-            "label": flyer["label"],
-            "url": flyer["url"],
-            "status": "pending",
-        }
+        diagnostic = {"label": flyer["label"], "url": flyer["url"], "status": "pending"}
         try:
             pdf_bytes, content_type, http_status = _fetch(flyer["url"], timeout=35)
-            diagnostic["http_status"] = http_status
-            diagnostic["content_type"] = content_type or None
-            diagnostic["size_bytes"] = len(pdf_bytes)
+            diagnostic.update({"http_status": http_status, "content_type": content_type or None, "size_bytes": len(pdf_bytes)})
             if "pdf" not in content_type.casefold() and not pdf_bytes.startswith(b"%PDF"):
-                diagnostic.update({
-                    "status": "not_pdf",
-                    "error": "Server nevrátil PDF dokument.",
-                })
+                diagnostic.update({"status": "not_pdf", "error": "Server nevrátil PDF dokument."})
                 failed_documents += 1
                 document_diagnostics.append(diagnostic)
                 continue
             pages = _extract_pdf_text(pdf_bytes)
             scanned_documents += 1
-            text_pages = len(pages)
-            text_chars = sum(len(page_text) for _, page_text in pages)
-            diagnostic.update({
-                "status": "scanned" if text_chars else "no_text",
-                "page_count": len(PdfReader(io.BytesIO(pdf_bytes)).pages),
-                "text_pages": text_pages,
-                "text_characters": text_chars,
-            })
+            text_chars = sum(len(text) for _, text in pages)
+            diagnostic.update({"status": "scanned" if text_chars else "no_text",
+                               "page_count": len(PdfReader(io.BytesIO(pdf_bytes)).pages),
+                               "text_pages": len(pages), "text_characters": text_chars})
             if not text_chars:
                 diagnostic["error"] = "PDF neobsahuje extrahovatelný text; může jít o obrazový leták."
         except Exception as exc:
             failed_documents += 1
-            diagnostic.update({
-                "status": "failed",
-                "error_type": type(exc).__name__,
-                "error": str(exc)[:300] or "Neznámá chyba při načítání nebo parsování PDF.",
-            })
+            diagnostic.update({"status": "failed", "error_type": type(exc).__name__,
+                               "error": str(exc)[:300] or "Neznámá chyba při načítání nebo parsování PDF."})
             document_diagnostics.append(diagnostic)
             continue
         document_diagnostics.append(diagnostic)
-
         all_text = " ".join(text for _, text in pages)
         valid_from, valid_to = _parse_dates(all_text)
-        flyer_label = flyer["label"]
-        flyer_is_club = bool(re.search(r"billa\s*klub", flyer_label, re.I))
-
         for product in products:
             if not product.active:
                 continue
             for page_number, page_text in pages:
-                lines = [line.strip() for line in page_text.splitlines() if line.strip()]
-                for index, line in enumerate(lines):
-                    context = " ".join(lines[max(0, index - 2):min(len(lines), index + 4)])
-                    if not _matches(product, line + " " + context):
+                for raw_line in page_text.splitlines():
+                    line = re.sub(r"\s+", " ", raw_line).strip()
+                    if not line or not _matches(product, line):
                         continue
-                    prices = [float(value.replace(",", ".")) for value in PRICE_RE.findall(context)]
-                    # Do not guess between shelf, unit, crossed-out and loyalty prices.
-                    if len(prices) != 1:
+                    parsed = _price_for_product_line(line)
+                    if parsed is None:
                         continue
-                    loyalty = flyer_is_club or bool(LOYALTY_RE.search(context))
+                    price, price_note = parsed
                     candidates.append({
-                        "product_id": product.id,
-                        "product_name": product.name,
-                        "matched_text": context[:700],
-                        "price": prices[0],
-                        "regular_price": None,
-                        "valid_from": valid_from,
-                        "valid_to": valid_to,
-                        "source_url": flyer["url"],
-                        "store": STORE,
-                        "flyer_page": page_number,
-                        "flyer_label": flyer_label,
-                        "loyalty_required": loyalty,
-                        "loyalty_program": "BILLA klub" if loyalty else None,
-                        "match_type": "pdf_text",
+                        "product_id": product.id, "product_name": product.name,
+                        "matched_text": line[:700], "price": price, "regular_price": None,
+                        "valid_from": valid_from, "valid_to": valid_to,
+                        "source_url": flyer["url"], "store": STORE, "flyer_page": page_number,
+                        "flyer_label": flyer["label"], "loyalty_required": False,
+                        "loyalty_program": None, "match_type": "pdf_text",
                         "requires_review": True,
-                        "price_note": (
-                            "Cena může být podmíněna členstvím v BILLA klubu; ověř podmínky a variantu."
-                            if loyalty else
-                            "Automaticky nalezena jediná cena v textu; ověř běžnou či klubovou cenu, balení a platnost."
-                        ),
+                        "price_note": price_note + " Automatický návrh; před uložením ověř cenu, klubovou podmínku a platnost."
                     })
-
     unique = {}
     for item in candidates:
         key = (item["product_id"], item["price"], item["source_url"], item["flyer_page"])
         unique[key] = item
-
     return {
-        "store": STORE,
-        "source_url": SOURCE_URL,
-        "fetched_at": datetime.now(LOCAL_TZ).isoformat(),
-        "scanned_documents": scanned_documents,
-        "failed_documents": failed_documents,
-        "discovered_documents": len(flyers),
-        "document_diagnostics": document_diagnostics,
-        "matched_count": len(unique),
-        "offers": list(unique.values()),
-        "message": (
-            "Návrhy z veřejných PDF letáků BILLA. Velký, malý, klubový a regionální leták "
-            "se mohou lišit; ověř prodejnu, cenu, balení, platnost a podmínky BILLA klubu. "
-            "Výsledky se automaticky neukládají."
-        ),
+        "store": STORE, "source_url": SOURCE_URL, "fetched_at": datetime.now(LOCAL_TZ).isoformat(),
+        "scanned_documents": scanned_documents, "failed_documents": failed_documents,
+        "discovered_documents": len(flyers), "document_diagnostics": document_diagnostics,
+        "matched_count": len(unique), "offers": list(unique.values()),
+        "message": ("Návrhy z veřejných PDF letáků BILLA. Ceny za 100 g se přepočítávají pouze při "
+                    "jednoznačně uvedené gramáži produktu; ostatní nejednoznačné shody se vynechávají. "
+                    "Ověř prodejnu, cenu, balení, platnost a podmínky BILLA klubu. Výsledky se automaticky neukládají.")
     }
