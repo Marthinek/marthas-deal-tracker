@@ -5,7 +5,7 @@ Personal, self-hosted tracker for promotions on selected Czech supermarket produ
 **Supported stores:** Kaufland, BILLA, PENNY and Albert.  
 **Market:** Czech Republic.
 
-> Current status: **early development / v0.3.1**. The product catalogue, manual offer entry, multi-store offer comparison and offer history are implemented. A first read-only Kaufland collector preview is available; automated import and other retailers are not implemented yet.
+> Current status: **early development / v0.4.0**. The product catalogue, manual offer entry, multi-store offer comparison and offer history are implemented. Read-only Kaufland and PENNY collector previews are available; automated import and other retailers are not implemented yet.
 
 ## Features
 
@@ -14,13 +14,13 @@ Personal, self-hosted tracker for promotions on selected Czech supermarket produ
 - Offer price, optional regular price, validity dates and source URL.
 - Current offers shown for every store, sorted by price; lowest current price is highlighted.
 - Expired and future offers are retained and can be shown as history.
-- REST API and responsive web UI.\n- Read-only Kaufland offer search preview; suggestions require verification before saving.
+- REST API and responsive web UI.\n- Read-only Kaufland and PENNY offer search previews; suggestions require verification before saving.
 
 ## Architecture
 
 - Python + FastAPI
 - SQLAlchemy + SQLite
-- Independent retailer collectors (planned)
+- Independent retailer collectors
 - MQTT publisher and optional Home Assistant add-on/integration (planned)
 
 ## Run locally
@@ -41,6 +41,7 @@ For the systemd deployment, keep the database outside the Git checkout, for exam
 - `GET /api/health` – health and application version.
 - `GET /api/config` – supported retailers and market.
 - `GET /api/stats` – product and offer counts.\n- `GET /api/collectors/kaufland/preview` – fetch public Kaufland listing and return candidate matches without writing to the database.
+- `GET /api/collectors/penny/preview` – fetch public PENNY listing and return candidate matches without writing to the database.
 - `GET /api/products` – product catalogue.
 - `POST /api/products`, `PUT /api/products/{id}`, `DELETE /api/products/{id}` – catalogue management.
 - `GET /api/offers?active=true` – current offers.
@@ -56,7 +57,7 @@ An offer belongs to exactly one product and one store. Multiple offers for the s
 |---|---|
 | 0.1.x | Product catalogue, REST API and basic web UI |
 | 0.2.x | Offer storage, manual offer management, multi-store comparison and history |
-| 0.3.x | Kaufland read-only collector preview; verified offer import and further retailers follow |
+| 0.3.x | Kaufland read-only collector preview |\n| 0.4.0 | PENNY read-only collector preview; verified offer import and further retailers follow |
 | 0.4.x | Product matching, price comparison and history improvements |
 | 0.5.x | MQTT publishing and Home Assistant dashboard |
 | 1.0.0 | Stable self-hosted release and deployment documentation |
