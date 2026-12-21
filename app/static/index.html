@@ -22,7 +22,7 @@
   </style>
 </head>
 <body><main>
-<header class="head"><div><h1>Martha's Deal Tracker</h1><p class="muted">Osobní katalog produktů, které chceš hlídat v akcích.</p></div><span class="tag">v0.4.0 · ČESKÁ REPUBLIKA</span></header>
+<header class="head"><div><h1>Martha's Deal Tracker</h1><p class="muted">Osobní katalog produktů, které chceš hlídat v akcích.</p></div><span class="tag">v0.4.1 · ČESKÁ REPUBLIKA</span></header>
 <section class="stats">
  <div class="card"><div class="muted">Všechny produkty</div><div class="num" id="total">0</div></div>
  <div class="card"><div class="muted">Aktivně sledované</div><div class="num" id="active">0</div></div>
@@ -34,7 +34,7 @@
  <div class="section-head"><h2>Nabídky napříč obchody</h2><label class="check"><input id="showHistory" type="checkbox"> Zobrazit i ukončené nabídky</label></div>
  <div id="offerList"><div class="empty">Zatím nejsou zaznamenané žádné nabídky.</div></div>
 </section>
-<section class="panel" style="margin-top:16px"><div class="section-head"><h2>Automatické vyhledávání</h2><div class="actions"><button type="button" id="scanKaufland">Vyhledat v Kauflandu</button><button type="button" class="secondary" id="scanPenny">Vyhledat v PENNY</button></div></div><p class="muted">Zatím pouze kontrolní náhled. Nalezené shody se automaticky neukládají do cenové historie.</p><div id="kauflandResults" class="empty">Vyhledávání zatím nebylo spuštěno.</div><div id="pennyResults" class="empty">Vyhledávání v PENNY zatím nebylo spuštěno.</div></section>
+<section class="panel" style="margin-top:16px"><div class="section-head"><h2>Automatické vyhledávání</h2><div class="actions"><button type="button" id="scanKaufland">Vyhledat v Kauflandu</button><button type="button" class="secondary" id="scanPenny">Vyhledat v PENNY</button><button type="button" class="secondary" id="scanAlbert">Vyhledat v Albertu</button></div></div><p class="muted">Zatím pouze kontrolní náhled. Nalezené shody se automaticky neukládají do cenové historie.</p><div id="kauflandResults" class="empty">Vyhledávání zatím nebylo spuštěno.</div><div id="pennyResults" class="empty">Vyhledávání v PENNY zatím nebylo spuštěno.</div><div id="albertResults" class="empty">Vyhledávání v Albertu zatím nebylo spuštěno.</div></section>
 <div class="layout">
  <section class="panel"><div class="row"><h2 style="flex:1">Sledované produkty</h2><input id="search" placeholder="Hledat…" style="max-width:220px"></div><div id="products"><div class="empty">Načítám…</div></div></section>
  <section class="panel"><h2 id="productFormTitle">Přidat produkt</h2><form id="productForm">
@@ -102,6 +102,18 @@ async function scanPenny(){
  finally{button.disabled=false;button.textContent='Vyhledat v PENNY'}
 }
 $('scanPenny').addEventListener('click',scanPenny);
+
+async function scanAlbert(){
+ const button=$('scanAlbert'), box=$('albertResults');button.disabled=true;button.textContent='Vyhledávám…';box.textContent='Načítám oficiální letáky Albert a prohledávám jejich text…';
+ try{
+  const result=await api('/api/collectors/albert/preview');
+  if(!result.offers.length){box.innerHTML='<div class="empty">V prohledaných PDF letácích nebyla nalezena jednoznačná shoda s aktivně sledovanými produkty. Prohledáno dokumentů: '+Number(result.scanned_documents||0)+'.</div><p class="muted">'+esc(result.message)+'</p>';return}
+  box.innerHTML='<p class="muted">Nalezeno návrhů: '+result.matched_count+'. Prohledáno PDF: '+Number(result.scanned_documents||0)+'. '+esc(result.message)+'</p>'+result.offers.map(o=>'<article class="offer" style="margin:8px 0"><strong>'+esc(o.product_name)+'</strong><div class="price">'+Number(o.price).toLocaleString('cs-CZ',{minimumFractionDigits:2})+' Kč</div><div class="muted">'+esc(o.matched_text)+'</div><a href="'+esc(o.source_url)+'" target="_blank" rel="noopener">Otevřít leták Albert</a><div class="muted">Strana '+Number(o.flyer_page)+'. Platnost a podmínky ceny vyžadují ruční ověření.</div></article>').join('');
+ }catch(e){box.textContent='Chyba při vyhledávání: '+e.message}
+ finally{button.disabled=false;button.textContent='Vyhledat v Albertu'}
+}
+$('scanAlbert').addEventListener('click',scanAlbert);
+
 
 $('search').addEventListener('input',()=>{clearTimeout(window.searchTimer);window.searchTimer=setTimeout(load,250)});$('showHistory').addEventListener('change',renderOffers);load();
 </script></body></html>
