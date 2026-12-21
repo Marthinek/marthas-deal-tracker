@@ -43,9 +43,9 @@ For the systemd deployment, keep the database outside the Git checkout, for exam
 - `GET /api/stats` – product and offer counts.
 - `GET /api/products` – product catalogue.
 - `POST /api/products`, `PUT /api/products/{id}`, `DELETE /api/products/{id}` – catalogue management.
-- `GET /api/offers?active=true` – current offers (default).
+- `GET /api/offers?active=true` – current offers.
 - `GET /api/offers?active=false` – expired or not-yet-valid offers.
-- `GET /api/offers?active=null` – all offers; optionally filter with `product_id`.
+- `GET /api/offers` – all offers by default; optionally filter with `product_id`.
 - `POST /api/offers`, `PUT /api/offers/{id}`, `DELETE /api/offers/{id}` – offer management.
 
 An offer belongs to exactly one product and one store. Multiple offers for the same product, including multiple stores, are supported. Deleting a product that has offer history is blocked to protect that history; deactivate the product instead.
