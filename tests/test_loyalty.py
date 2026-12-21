@@ -46,6 +46,11 @@ class BillaPriceParsingTests(unittest.TestCase):
     def test_does_not_treat_unit_price_as_pack_price_without_pack_size(self):
         self.assertIsNone(_price_for_product_line("Lindor Pralinky 100 g = 59,45 Kč s Klubem"))
 
+    def test_unit_price_basis_is_not_counted_as_package_size(self):
+        parsed = _price_for_product_line("Lindor Pralinky 200 g 100 g = 59,45 Kč s Klubem")
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed[0], 118.90)
+
     def test_ignores_multiple_prices(self):
         self.assertIsNone(_price_for_product_line("Lindor Pralinky 200 g 59,45 Kč 64,95 Kč"))
 
