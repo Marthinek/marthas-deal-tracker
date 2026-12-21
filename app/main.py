@@ -15,6 +15,7 @@ from .models import Offer, Product
 from .collectors.kaufland import collect_kaufland
 from .collectors.penny import collect_penny
 from .collectors.albert import collect_albert
+from .collectors.billa import collect_billa
 
 STORES = ["Kaufland", "BILLA", "PENNY", "Albert"]
 LOCAL_TZ = ZoneInfo("Europe/Prague")
@@ -42,7 +43,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Martha's Deal Tracker", version="0.4.1", lifespan=lifespan)
+app = FastAPI(title="Martha's Deal Tracker", version="0.4.2", lifespan=lifespan)
 STATIC_DIR = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -194,6 +195,16 @@ def preview_albert(db: Session = Depends(get_db)):
         return collect_albert(products)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Nepodařilo se načíst nabídky Albertu: {exc}") from exc
+
+
+@app.get("/api/collectors/billa/preview")
+def preview_billa(db: Session = Depends(get_db)):
+    """Fetch public BILLA flyer PDFs and return suggestions without changing the database."""
+    products = list(db.scalars(select(Product).where(Product.active.is_(True))).all())
+    try:
+        return collect_billa(products)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Nepodařilo se načíst nabídky BILLA: {exc}") from exc
 
 
 @app.get("/api/products", response_model=list[ProductOut])

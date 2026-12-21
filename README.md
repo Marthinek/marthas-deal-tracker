@@ -5,7 +5,7 @@ Personal, self-hosted tracker for promotions on selected Czech supermarket produ
 **Supported stores:** Kaufland, BILLA, PENNY and Albert.  
 **Market:** Czech Republic.
 
-> Current status: **early development / v0.4.1**. The product catalogue, manual offer entry, multi-store offer comparison and offer history are implemented. Read-only Kaufland, PENNY and Albert collector previews are available; automated import and other retailers are not implemented yet.
+> Current status: **early development / v0.4.2**. The product catalogue, manual offer entry, multi-store offer comparison and offer history are implemented. Read-only Kaufland, PENNY, Albert and BILLA collector previews are available; automated import and other retailers are not implemented yet.
 
 ## Features
 
@@ -15,8 +15,8 @@ Personal, self-hosted tracker for promotions on selected Czech supermarket produ
 - Current offers shown for every store, sorted by price; lowest current price is highlighted.
 - Expired and future offers are retained and can be shown as history.
 - REST API and responsive web UI.
-- Read-only Kaufland, PENNY and Albert offer search previews; suggestions require verification before saving.
-- Albert collector reads text from publicly linked official PDF flyers and leaves ambiguous prices for manual review.
+- Read-only Kaufland, PENNY, Albert and BILLA offer search previews; suggestions require verification before saving.
+- Albert and BILLA collectors read text from publicly linked official PDF flyers and leave ambiguous prices for manual review. BILLA suggestions also flag possible BILLA klub conditions.
 
 ## Architecture
 
@@ -46,6 +46,7 @@ For the systemd deployment, keep the database outside the Git checkout, for exam
 - `GET /api/collectors/kaufland/preview` – fetch public Kaufland listing and return candidate matches without writing to the database.
 - `GET /api/collectors/penny/preview` – fetch public PENNY listing and return candidate matches without writing to the database.
 - `GET /api/collectors/albert/preview` – scan public Albert flyer PDFs and return text-based candidate matches without writing to the database.
+- `GET /api/collectors/billa/preview` – discover and scan public BILLA flyer PDFs, including BILLA klub flyers, without writing to the database.
 - `GET /api/products` – product catalogue.
 - `POST /api/products`, `PUT /api/products/{id}`, `DELETE /api/products/{id}` – catalogue management.
 - `GET /api/offers?active=true` – current offers.
@@ -64,6 +65,7 @@ An offer belongs to exactly one product and one store. Multiple offers for the s
 | 0.3.x | Kaufland read-only collector preview |
 | 0.4.0 | PENNY read-only collector preview |
 | 0.4.1 | Albert PDF flyer preview; candidates require manual verification |
+| 0.4.2 | BILLA PDF flyer preview; candidates require manual verification |
 | 0.4.x | Further retailer collectors and matching improvements |
 | 0.5.x | MQTT publishing and Home Assistant dashboard |
 | 1.0.0 | Stable self-hosted release and deployment documentation |
