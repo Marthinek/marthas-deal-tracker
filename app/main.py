@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from .database import Base, engine, get_db
 from .models import Offer, Product
+from .collectors.kaufland import collect_kaufland
 
 STORES = ["Kaufland", "BILLA", "PENNY", "Albert"]
 LOCAL_TZ = ZoneInfo("Europe/Prague")
@@ -39,7 +40,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Martha's Deal Tracker", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="Martha's Deal Tracker", version="0.3.1", lifespan=lifespan)
 STATIC_DIR = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -161,6 +162,16 @@ def stats(db: Session = Depends(get_db)):
         "upcoming_offers": statuses.count("upcoming"),
         "expired_offers": statuses.count("expired"),
     }
+
+
+@app.get("/api/collectors/kaufland/preview")
+def preview_kaufland(db: Session = Depends(get_db)):
+    """Fetch public Kaufland listings and return suggestions without changing the database."""
+    products = list(db.scalars(select(Product).where(Product.active.is_(True))).all())
+    try:
+        return collect_kaufland(products)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Nepodařilo se načíst nabídky Kauflandu: {exc}") from exc
 
 
 @app.get("/api/products", response_model=list[ProductOut])
