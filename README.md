@@ -67,7 +67,9 @@ An offer belongs to exactly one product and one store. Multiple offers for the s
 | 0.3.x | Kaufland read-only collector preview |
 | 0.4.0 | PENNY read-only collector preview |
 | 0.4.1 | Albert PDF flyer preview; candidates require manual verification |
-| 0.4.2 | BILLA PDF flyer preview; candidates require manual verification |\n| 0.4.3 | BILLA PDF download and text-extraction diagnostics |\n| 0.4.4 | Fix decoding and validation of BILLA flyer PDF URLs |
+| 0.4.2 | BILLA PDF flyer preview; candidates require manual verification |
+| 0.4.3 | BILLA PDF download and text-extraction diagnostics |
+| 0.4.4 | Fix decoding and validation of BILLA flyer PDF URLs |
 | 0.4.5 | Persistent loyalty-program settings and separate loyalty prices |
 | 0.4.x | Further retailer collectors and matching improvements |
 | 0.5.x | MQTT publishing and Home Assistant dashboard |
