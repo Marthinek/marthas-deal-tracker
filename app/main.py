@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
+import re
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
@@ -11,13 +12,25 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .database import Base, engine, get_db
-from .models import Offer, Product
+from .models import LoyaltyProgramSetting, Offer, Product
 from .collectors.kaufland import collect_kaufland
 from .collectors.penny import collect_penny
 from .collectors.albert import collect_albert
 from .collectors.billa import collect_billa
 
 STORES = ["Kaufland", "BILLA", "PENNY", "Albert"]
+LOYALTY_PROGRAMS = {
+    "Albert": "Můj Albert",
+    "Kaufland": "Kaufland Card",
+    "PENNY": "PENNY karta",
+    "BILLA": "BILLA klub",
+}
+LOYALTY_MARKERS = {
+    "Albert": re.compile(r"m[uů]j\s+albert|albert\s+aplikac|v\s+aplikaci\s+albert", re.I),
+    "Kaufland": re.compile(r"kaufland\s*card|s\s+kartou\s+kaufland", re.I),
+    "PENNY": re.compile(r"penny\s+karta|penny\s+aplikac|s\s+kartou\s+penny", re.I),
+    "BILLA": re.compile(r"billa\s*klub|klubov[áa]\s+cena|s\s+billa\s+klub", re.I),
+}
 LOCAL_TZ = ZoneInfo("Europe/Prague")
 
 
@@ -40,10 +53,22 @@ def offer_status(offer: Offer, now: datetime | None = None) -> str:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    # Additive SQLite migration: preserve all existing offer history.
+    with engine.begin() as connection:
+        columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(offers)")}
+        if "loyalty_price" not in columns:
+            connection.exec_driver_sql("ALTER TABLE offers ADD COLUMN loyalty_price FLOAT")
+        if "loyalty_program" not in columns:
+            connection.exec_driver_sql("ALTER TABLE offers ADD COLUMN loyalty_program VARCHAR(80)")
+    with Session(engine) as session:
+        for store in STORES:
+            if session.get(LoyaltyProgramSetting, store) is None:
+                session.add(LoyaltyProgramSetting(store=store, enabled=False))
+        session.commit()
     yield
 
 
-app = FastAPI(title="Martha's Deal Tracker", version="0.4.4", lifespan=lifespan)
+app = FastAPI(title="Martha's Deal Tracker", version="0.4.5", lifespan=lifespan)
 STATIC_DIR = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -69,6 +94,8 @@ class OfferIn(BaseModel):
     store: str
     price: float = Field(gt=0, le=1000000)
     regular_price: float | None = Field(default=None, gt=0, le=1000000)
+    loyalty_price: float | None = Field(default=None, gt=0, le=1000000)
+    loyalty_program: str | None = Field(default=None, max_length=80)
     valid_from: datetime | None = None
     valid_to: datetime | None = None
     source_url: str | None = Field(default=None, max_length=2000)
@@ -101,6 +128,8 @@ class OfferOut(BaseModel):
     store: str
     price: float
     regular_price: float | None
+    loyalty_price: float | None
+    loyalty_program: str | None
     valid_from: datetime | None
     valid_to: datetime | None
     source_url: str | None
@@ -125,6 +154,8 @@ def offer_to_dict(offer: Offer) -> dict:
         "store": offer.store,
         "price": offer.price,
         "regular_price": offer.regular_price,
+        "loyalty_price": offer.loyalty_price,
+        "loyalty_program": offer.loyalty_program,
         "valid_from": offer.valid_from,
         "valid_to": offer.valid_to,
         "source_url": offer.source_url,
@@ -150,6 +181,60 @@ def config():
     return {"stores": STORES, "country_scope": "CZ", "version": app.version}
 
 
+@app.get("/api/settings/loyalty")
+def get_loyalty_settings(db: Session = Depends(get_db)):
+    settings = {item.store: item.enabled for item in db.scalars(select(LoyaltyProgramSetting)).all()}
+    return {"programs": [
+        {"store": store, "name": LOYALTY_PROGRAMS[store], "enabled": settings.get(store, False)}
+        for store in STORES
+    ]}
+
+
+class LoyaltySettingsIn(BaseModel):
+    programs: dict[str, bool]
+
+
+@app.put("/api/settings/loyalty")
+def update_loyalty_settings(payload: LoyaltySettingsIn, db: Session = Depends(get_db)):
+    unknown = set(payload.programs) - set(STORES)
+    if unknown:
+        raise HTTPException(status_code=422, detail=f"Neznámé obchody: {', '.join(sorted(unknown))}")
+    for store, enabled in payload.programs.items():
+        setting = db.get(LoyaltyProgramSetting, store)
+        if setting is None:
+            db.add(LoyaltyProgramSetting(store=store, enabled=enabled))
+        else:
+            setting.enabled = enabled
+    db.commit()
+    return get_loyalty_settings(db)
+
+
+def decorate_collector_result(result: dict, store: str, db: Session) -> dict:
+    setting = db.get(LoyaltyProgramSetting, store)
+    enabled = bool(setting.enabled) if setting else False
+    program = LOYALTY_PROGRAMS[store]
+    marker = LOYALTY_MARKERS[store]
+    for offer in result.get("offers", []):
+        text = " ".join(str(offer.get(key) or "") for key in ("matched_text", "price_note", "flyer_label"))
+        detected = bool(offer.get("loyalty_required")) or bool(marker.search(text))
+        if detected:
+            offer["loyalty_required"] = True
+            offer["loyalty_program"] = program
+            offer["loyalty_enabled"] = enabled
+            offer["loyalty_status"] = "available" if enabled else "conditional"
+            offer["loyalty_status_label"] = (
+                f"Dostupné – používáš {program}" if enabled
+                else f"Podmíněná cena – vyžaduje {program}"
+            )
+        else:
+            offer["loyalty_required"] = False
+            offer["loyalty_program"] = None
+            offer["loyalty_enabled"] = enabled
+            offer["loyalty_status"] = "not_required"
+            offer["loyalty_status_label"] = "Bez zjištěné podmínky věrnostního programu"
+    return result
+
+
 @app.get("/api/stats")
 def stats(db: Session = Depends(get_db)):
     total = db.scalar(select(func.count(Product.id))) or 0
@@ -172,7 +257,7 @@ def preview_kaufland(db: Session = Depends(get_db)):
     """Fetch public Kaufland listings and return suggestions without changing the database."""
     products = list(db.scalars(select(Product).where(Product.active.is_(True))).all())
     try:
-        return collect_kaufland(products)
+        return decorate_collector_result(collect_kaufland(products), "Kaufland", db)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Nepodařilo se načíst nabídky Kauflandu: {exc}") from exc
 
@@ -182,7 +267,7 @@ def preview_penny(db: Session = Depends(get_db)):
     """Fetch public PENNY listings and return suggestions without changing the database."""
     products = list(db.scalars(select(Product).where(Product.active.is_(True))).all())
     try:
-        return collect_penny(products)
+        return decorate_collector_result(collect_penny(products), "PENNY", db)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Nepodařilo se načíst nabídky PENNY: {exc}") from exc
 
@@ -192,7 +277,7 @@ def preview_albert(db: Session = Depends(get_db)):
     """Fetch public Albert flyer PDFs and return suggestions without changing the database."""
     products = list(db.scalars(select(Product).where(Product.active.is_(True))).all())
     try:
-        return collect_albert(products)
+        return decorate_collector_result(collect_albert(products), "Albert", db)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Nepodařilo se načíst nabídky Albertu: {exc}") from exc
 
@@ -202,7 +287,7 @@ def preview_billa(db: Session = Depends(get_db)):
     """Fetch public BILLA flyer PDFs and return suggestions without changing the database."""
     products = list(db.scalars(select(Product).where(Product.active.is_(True))).all())
     try:
-        return collect_billa(products)
+        return decorate_collector_result(collect_billa(products), "BILLA", db)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Nepodařilo se načíst nabídky BILLA: {exc}") from exc
 

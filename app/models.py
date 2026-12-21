@@ -35,8 +35,18 @@ class Offer(Base):
     store: Mapped[str] = mapped_column(String(40), nullable=False)
     price: Mapped[float] = mapped_column(Float, nullable=False)
     regular_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    loyalty_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    loyalty_program: Mapped[str | None] = mapped_column(String(80), nullable=True)
     valid_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     product = relationship("Product")
+
+
+class LoyaltyProgramSetting(Base):
+    __tablename__ = "loyalty_program_settings"
+
+    store: Mapped[str] = mapped_column(String(40), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
