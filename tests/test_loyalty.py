@@ -1,7 +1,8 @@
 import unittest
 
 from app.collectors.loyalty import detect_loyalty_condition
-from app.collectors.billa import _price_for_product_line
+from types import SimpleNamespace
+from app.collectors.billa import _price_for_product_line, _product_blocks
 
 
 class LoyaltyDetectionTests(unittest.TestCase):
@@ -51,6 +52,37 @@ class BillaPriceParsingTests(unittest.TestCase):
     def test_does_not_take_price_from_neighboring_product_line(self):
         self.assertIsNone(_price_for_product_line("Kuřecí prsní řízky 1 kg = 1066,53 Kč"))
 
+
+    def test_matches_product_across_separate_pdf_lines(self):
+        product = SimpleNamespace(name="Lindor Pralinky", synonyms="")
+        page = """Lindor
+Pralinky
+200 g
+více druhů
+100 g = 59,45 Kč s Klubem/"""
+        blocks = _product_blocks(page, product)
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual(_price_for_product_line(blocks[0])[0], 118.9)
+
+    def test_does_not_attach_previous_neighbor_price_or_loyalty_text(self):
+        product = SimpleNamespace(name="Lindor Pralinky", synonyms="")
+        page = """s Klubem/
+16,63 Kč bez Klubu
+Lindor
+Pralinky
+200 g
+více druhů
+100 g = 64,95 Kč"""
+        blocks = _product_blocks(page, product)
+        self.assertEqual(len(blocks), 1)
+        self.assertNotIn("16,63", blocks[0])
+        self.assertNotIn("s Klubem", blocks[0])
+        self.assertEqual(_price_for_product_line(blocks[0])[0], 129.9)
+
+    def test_rejects_multiple_unit_prices_in_one_block(self):
+        self.assertIsNone(_price_for_product_line(
+            "Lindor Pralinky 200 g 100 g = 59,45 Kč 100 g = 64,95 Kč"
+        ))
 
 if __name__ == "__main__":
     unittest.main()

@@ -139,9 +139,11 @@ def _parse_dates(text: str):
 
 def _price_for_product_line(line: str) -> tuple[float, str] | None:
     """Return a pack price only when its relationship to the product is explicit."""
-    unit = UNIT_PRICE_RE.search(line)
-    package = PACKAGE_RE.search(line)
-    if unit and package:
+    units = list(UNIT_PRICE_RE.finditer(line))
+    packages = list(PACKAGE_RE.finditer(line))
+    if len(units) == 1 and len(packages) == 1:
+        unit = units[0]
+        package = packages[0]
         unit_price = float(unit.group(1).replace(",", "."))
         grams = int(package.group(1))
         if grams >= 25:
@@ -155,6 +157,31 @@ def _price_for_product_line(line: str) -> tuple[float, str] | None:
     if len(prices) == 1:
         return prices[0], "Jedna cena uvedená přímo na řádku produktu; ověřit v letáku."
     return None
+
+
+
+def _product_blocks(page_text: str, product, max_lines: int = 6) -> list[str]:
+    """Build short forward-only text blocks anchored by the first product-name term."""
+    lines = [re.sub(r"\s+", " ", item).strip() for item in page_text.splitlines()]
+    terms = [term for term in normalize(product.name).split() if len(term) > 2]
+    if not terms:
+        return []
+
+    anchor = terms[0]
+    blocks = []
+    for index, line in enumerate(lines):
+        if anchor not in normalize(line).split():
+            continue
+        block_lines = []
+        for candidate in lines[index:index + max_lines]:
+            if block_lines and anchor in normalize(candidate).split():
+                break
+            if candidate:
+                block_lines.append(candidate)
+        block = " ".join(block_lines)
+        if _matches(product, block):
+            blocks.append(block)
+    return list(dict.fromkeys(blocks))
 
 
 def collect_billa(products: list) -> dict:
@@ -193,17 +220,14 @@ def collect_billa(products: list) -> dict:
             if not product.active:
                 continue
             for page_number, page_text in pages:
-                for raw_line in page_text.splitlines():
-                    line = re.sub(r"\s+", " ", raw_line).strip()
-                    if not line or not _matches(product, line):
-                        continue
-                    parsed = _price_for_product_line(line)
+                for block in _product_blocks(page_text, product):
+                    parsed = _price_for_product_line(block)
                     if parsed is None:
                         continue
                     price, price_note = parsed
                     candidates.append({
                         "product_id": product.id, "product_name": product.name,
-                        "matched_text": line[:700], "price": price, "regular_price": None,
+                        "matched_text": block[:700], "price": price, "regular_price": None,
                         "valid_from": valid_from, "valid_to": valid_to,
                         "source_url": flyer["url"], "store": STORE, "flyer_page": page_number,
                         "flyer_label": flyer["label"], "loyalty_required": False,
