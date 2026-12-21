@@ -201,7 +201,7 @@ def delete_product(product_id: int, db: Session = Depends(get_db)):
 
 @app.get("/api/offers", response_model=list[OfferOut])
 def list_offers(
-    active: bool | None = Query(default=True, description="True = pouze právě platné nabídky; false = historické/neplatné; null = všechny."),
+    active: bool | None = Query(default=None, description="True = pouze právě platné nabídky; false = historické/neplatné; vynecháno = všechny."),
     product_id: int | None = None,
     db: Session = Depends(get_db),
 ):
