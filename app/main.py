@@ -17,6 +17,7 @@ from .collectors.kaufland import collect_kaufland
 from .collectors.penny import collect_penny
 from .collectors.albert import collect_albert
 from .collectors.billa import collect_billa
+from .collectors.loyalty import detect_loyalty_condition
 
 STORES = ["Kaufland", "BILLA", "PENNY", "Albert"]
 LOYALTY_PROGRAMS = {
@@ -68,7 +69,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Martha's Deal Tracker", version="0.4.5", lifespan=lifespan)
+app = FastAPI(title="Martha's Deal Tracker", version="0.4.6", lifespan=lifespan)
 STATIC_DIR = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -212,28 +213,32 @@ def update_loyalty_settings(payload: LoyaltySettingsIn, db: Session = Depends(ge
 def decorate_collector_result(result: dict, store: str, db: Session) -> dict:
     setting = db.get(LoyaltyProgramSetting, store)
     enabled = bool(setting.enabled) if setting else False
-    program = LOYALTY_PROGRAMS[store]
-    marker = LOYALTY_MARKERS[store]
     for offer in result.get("offers", []):
-        text = " ".join(str(offer.get(key) or "") for key in ("matched_text", "price_note", "flyer_label"))
-        detected = bool(offer.get("loyalty_required")) or bool(marker.search(text))
-        if detected:
-            offer["loyalty_required"] = True
-            offer["loyalty_program"] = program
-            offer["loyalty_enabled"] = enabled
+        text = " ".join(
+            str(offer.get(key) or "")
+            for key in ("matched_text", "price_note", "flyer_label")
+        )
+        detection = detect_loyalty_condition(store, text)
+        # Preserve positive signals emitted by an individual collector.
+        if offer.get("loyalty_required") and not detection["loyalty_required"]:
+            detection.update({
+                "loyalty_required": True,
+                "loyalty_program": offer.get("loyalty_program") or LOYALTY_PROGRAMS[store],
+                "loyalty_confidence": "medium",
+                "loyalty_matched_phrase": "collector signal",
+            })
+        offer.update(detection)
+        offer["loyalty_enabled"] = enabled
+        if offer["loyalty_required"]:
             offer["loyalty_status"] = "available" if enabled else "conditional"
             offer["loyalty_status_label"] = (
-                f"Dostupné – používáš {program}" if enabled
-                else f"Podmíněná cena – vyžaduje {program}"
+                f"Dostupné – používáš {offer['loyalty_program']}" if enabled
+                else f"Podmíněná cena – vyžaduje {offer['loyalty_program']}"
             )
         else:
-            offer["loyalty_required"] = False
-            offer["loyalty_program"] = None
-            offer["loyalty_enabled"] = enabled
             offer["loyalty_status"] = "not_required"
             offer["loyalty_status_label"] = "Bez zjištěné podmínky věrnostního programu"
     return result
-
 
 @app.get("/api/stats")
 def stats(db: Session = Depends(get_db)):
