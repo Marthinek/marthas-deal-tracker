@@ -21,7 +21,9 @@ STORE = "BILLA"
 LOCAL_TZ = ZoneInfo("Europe/Prague")
 PRICE_RE = re.compile(r"(?<!\d)(\d{1,4}[,.]\d{2})\s*Kč", re.I)
 DATE_RE = re.compile(
-    r"(?:od\s*)?(\d{1,2})\.\s*(\d{1,2})\.\s*(?:do|[-–])\s*"
+    r"(?:od\s*(?:po|út|ut|st|čt|ct|pá|pa|so|ne)?\s*)?"
+    r"(\d{1,2})\.\s*(\d{1,2})\.\s*"
+    r"(?:do|[-–])\s*(?:po|út|ut|st|čt|ct|pá|pa|so|ne)?\s*"
     r"(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})",
     re.I,
 )
@@ -159,7 +161,7 @@ def collect_billa(products: list) -> dict:
         all_text = " ".join(text for _, text in pages)
         valid_from, valid_to = _parse_dates(all_text)
         flyer_label = flyer["label"]
-        flyer_is_club = bool(re.search(r"billa\s*klub", flyer_label, re.I))
+        flyer_is_club = bool(re.search(r"billa\s*klub", flyer_label + " " + all_text, re.I))
 
         for product in products:
             if not product.active:
