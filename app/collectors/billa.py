@@ -140,7 +140,14 @@ def _parse_dates(text: str):
 def _price_for_product_line(line: str) -> tuple[float, str] | None:
     """Return a pack price only when its relationship to the product is explicit."""
     units = list(UNIT_PRICE_RE.finditer(line))
-    packages = list(PACKAGE_RE.finditer(line))
+    # The "100 g" inside "100 g = X Kč" is the unit-price basis,
+    # not the product's package size. Exclude that span before counting
+    # explicit package gramages (for example, the separate "200 g").
+    packages = [
+        match for match in PACKAGE_RE.finditer(line)
+        if not any(unit.start() <= match.start() and match.end() <= unit.end()
+                   for unit in units)
+    ]
     if len(units) == 1 and len(packages) == 1:
         unit = units[0]
         package = packages[0]
