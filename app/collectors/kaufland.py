@@ -67,9 +67,10 @@ def _price(text: str):
 
 def _product_matches(product, text: str) -> bool:
     haystack = normalize(text)
+    # Product.brand may be the manufacturer (e.g. Purina), while the
+    # consumer-facing brand in the retailer listing is Felix. Name tokens
+    # therefore drive matching; brand is an optional supporting signal.
     brand = normalize(product.brand or "")
-    if brand and brand not in haystack.split():
-        return False
     terms = [t for t in normalize(product.name).split() if len(t) > 2]
     synonyms = [t for t in normalize(product.synonyms or "").split(",") if t.strip()]
     if not terms:
