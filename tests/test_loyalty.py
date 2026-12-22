@@ -2,7 +2,7 @@ import unittest
 
 from app.collectors.loyalty import detect_loyalty_condition
 from types import SimpleNamespace
-from app.collectors.billa import _price_for_product_line, _product_blocks
+from app.collectors.billa import _deduplicate_candidates, _price_for_product_line, _prices_for_product_block, _product_blocks
 
 
 class LoyaltyDetectionTests(unittest.TestCase):
@@ -88,6 +88,57 @@ více druhů
         self.assertIsNone(_price_for_product_line(
             "Lindor Pralinky 200 g 100 g = 59,45 Kč 100 g = 64,95 Kč"
         ))
+
+    def test_parses_billa_club_and_non_club_prices_separately(self):
+        parsed = _prices_for_product_block(
+            "Lindor Pralinky 200 g více druhů "
+            "100 g = 59,45 Kč s Klubem/ 134,95 Kč bez Klubu"
+        )
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["price"], 269.90)
+        self.assertEqual(parsed["loyalty_price"], 118.90)
+        self.assertTrue(parsed["loyalty_required"])
+        self.assertEqual(parsed["price_label"], "Cena bez BILLA klubu")
+
+    def test_accepts_single_unit_price_without_assuming_loyalty(self):
+        parsed = _prices_for_product_block("Lindor Pralinky 200 g 100 g = 64,95 Kč")
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["price"], 129.90)
+        self.assertFalse(parsed["loyalty_required"])
+        self.assertEqual(parsed["price_label"], "Cena z letáku – podmínka neurčena")
+
+    def test_rejects_two_prices_without_explicit_separate_conditions(self):
+        self.assertIsNone(_prices_for_product_block(
+            "Lindor Pralinky 200 g 100 g = 59,45 Kč / 134,95 Kč"
+        ))
+
+    def test_rejects_two_prices_with_same_loyalty_condition(self):
+        self.assertIsNone(_prices_for_product_block(
+            "Lindor Pralinky 200 g 100 g = 59,45 Kč s Klubem / 64,95 Kč s Klubem"
+        ))
+
+    def test_deduplicates_same_price_pair_from_overlapping_flyers(self):
+        from datetime import datetime
+        base = {
+            "product_id": 3, "store": "BILLA", "price": 269.90,
+            "regular_price": None, "loyalty_price": 118.90,
+            "valid_from": datetime(2026, 12, 16),
+            "valid_to": datetime(2026, 12, 31),
+            "source_url": "https://example.test/large.pdf",
+            "flyer_page": 1, "flyer_label": "Velký leták",
+        }
+        second = dict(base)
+        second.update({
+            "valid_from": datetime(2026, 12, 17),
+            "valid_to": datetime(2026, 12, 24),
+            "source_url": "https://example.test/small.pdf",
+            "flyer_page": 4, "flyer_label": "Malý leták",
+        })
+        result = _deduplicate_candidates([base, second])
+        self.assertEqual(len(result), 1)
+        self.assertEqual(len(result[0]["sources"]), 2)
+        self.assertEqual(result[0]["valid_from"], datetime(2026, 12, 16))
+        self.assertEqual(result[0]["valid_to"], datetime(2026, 12, 31))
 
 if __name__ == "__main__":
     unittest.main()

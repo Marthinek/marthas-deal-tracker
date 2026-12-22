@@ -137,34 +137,88 @@ def _parse_dates(text: str):
     return start, end
 
 
-def _price_for_product_line(line: str) -> tuple[float, str] | None:
-    """Return a pack price only when its relationship to the product is explicit."""
+def _prices_for_product_block(line: str) -> dict | None:
+    """Parse pack prices and associate each amount with its nearby club wording."""
     units = list(UNIT_PRICE_RE.finditer(line))
-    # The "100 g" inside "100 g = X Kč" is the unit-price basis,
-    # not the product's package size. Exclude that span before counting
-    # explicit package gramages (for example, the separate "200 g").
     packages = [
         match for match in PACKAGE_RE.finditer(line)
         if not any(unit.start() <= match.start() and match.end() <= unit.end()
                    for unit in units)
     ]
-    if len(units) == 1 and len(packages) == 1:
-        unit = units[0]
-        package = packages[0]
-        unit_price = float(unit.group(1).replace(",", "."))
-        grams = int(package.group(1))
-        if grams >= 25:
-            return round(unit_price * grams / 100, 2), "Cena přepočtená z ceny za 100 g podle uvedené gramáže."
-        return None
-    # If a unit-price expression is present but package size is absent, do not
-    # mistake the unit price for the whole pack price.
-    if re.search(r"100\s*g\s*=", line, re.I):
+
+    if units:
+        if len(packages) != 1 or int(packages[0].group(1)) < 25:
+            return None
+        grams = int(packages[0].group(1))
+        amounts = list(PRICE_RE.finditer(line))
+        if not 1 <= len(amounts) <= 2:
+            return None
+        variants = []
+        for index, amount in enumerate(amounts):
+            next_start = amounts[index + 1].start() if index + 1 < len(amounts) else len(line)
+            label = normalize(line[amount.end():next_start])
+            is_loyalty = bool(re.search(r"\bs\s+(?:billa\s+)?klubem?\b", label))
+            is_without_loyalty = bool(re.search(r"\bbez\s+(?:billa\s+)?klubu\b", label))
+            if len(amounts) > 1 and is_loyalty == is_without_loyalty:
+                return None
+            if len(amounts) == 1 and is_loyalty and is_without_loyalty:
+                return None
+            unit_price = float(amount.group(1).replace(",", "."))
+            variants.append({
+                "price": round(unit_price * grams / 100, 2),
+                "loyalty": is_loyalty,
+                "without_loyalty": is_without_loyalty,
+            })
+
+        if len(variants) == 2:
+            loyalty = [item["price"] for item in variants if item["loyalty"]]
+            standard = [item["price"] for item in variants if not item["loyalty"]]
+            if len(loyalty) != 1 or len(standard) != 1:
+                return None
+            return {
+                "price": standard[0],
+                "regular_price": None,
+                "loyalty_price": loyalty[0],
+                "loyalty_required": True,
+                "price_label": "Cena bez BILLA klubu",
+                "price_note": "Cena bez klubu a samostatná cena s BILLA klubem; obě přepočtené z ceny za 100 g podle uvedené gramáže.",
+            }
+
+        item = variants[0]
+        return {
+            "price": item["price"],
+            "regular_price": None,
+            "loyalty_price": None,
+            "loyalty_required": item["loyalty"],
+            "price_label": ("Cena s BILLA klubem" if item["loyalty"] else
+                            "Cena bez BILLA klubu" if item["without_loyalty"] else
+                            "Cena z letáku – podmínka neurčena"),
+            "price_note": "Cena přepočtená z ceny za 100 g podle uvedené gramáže.",
+        }
+
+    # Reject unit-price expressions (including per-kg prices) unless the
+    # supported 100 g conversion path above handled them with an explicit pack size.
+    if re.search(r"\b\d+(?:[.,]\d+)?\s*(?:g|kg|ml|l)\s*=", line, re.I):
         return None
     prices = [float(value.replace(",", ".")) for value in PRICE_RE.findall(line)]
-    if len(prices) == 1:
-        return prices[0], "Jedna cena uvedená přímo na řádku produktu; ověřit v letáku."
-    return None
+    if len(prices) != 1:
+        return None
+    return {
+        "price": prices[0],
+        "regular_price": None,
+        "loyalty_price": None,
+        "loyalty_required": False,
+        "price_label": "Cena uvedená v letáku",
+        "price_note": "Jedna cena uvedená přímo v bloku produktu; ověřit v letáku.",
+    }
 
+
+def _price_for_product_line(line: str) -> tuple[float, str] | None:
+    """Backward-compatible single-price helper used by focused parser tests."""
+    parsed = _prices_for_product_block(line)
+    if parsed is None:
+        return None
+    return parsed["price"], parsed["price_note"]
 
 
 def _product_blocks(page_text: str, product, max_lines: int = 6) -> list[str]:
@@ -189,6 +243,55 @@ def _product_blocks(page_text: str, product, max_lines: int = 6) -> list[str]:
         if _matches(product, block):
             blocks.append(block)
     return list(dict.fromkeys(blocks))
+
+
+
+def _deduplicate_candidates(candidates: list[dict]) -> list[dict]:
+    """Merge identical price variants from flyers with equal or overlapping dates."""
+    unique: list[dict] = []
+    for item in candidates:
+        core = (
+            item["product_id"], item["store"], item["price"],
+            item.get("regular_price"), item.get("loyalty_price"),
+        )
+        duplicate = None
+        for existing in unique:
+            existing_core = (
+                existing["product_id"], existing["store"], existing["price"],
+                existing.get("regular_price"), existing.get("loyalty_price"),
+            )
+            if existing_core != core:
+                continue
+            left_start, left_end = existing.get("valid_from"), existing.get("valid_to")
+            right_start, right_end = item.get("valid_from"), item.get("valid_to")
+            if left_start is None or left_end is None or right_start is None or right_end is None:
+                same_period = left_start == right_start and left_end == right_end
+                overlaps = same_period
+            else:
+                overlaps = left_start <= right_end and right_start <= left_end
+            if overlaps:
+                duplicate = existing
+                break
+
+        source = {
+            "source_url": item["source_url"],
+            "flyer_page": item["flyer_page"],
+            "flyer_label": item["flyer_label"],
+        }
+        if duplicate is None:
+            item["sources"] = [source]
+            unique.append(item)
+            continue
+
+        if source not in duplicate["sources"]:
+            duplicate["sources"].append(source)
+        starts = [value for value in (duplicate.get("valid_from"), item.get("valid_from")) if value is not None]
+        ends = [value for value in (duplicate.get("valid_to"), item.get("valid_to")) if value is not None]
+        if starts:
+            duplicate["valid_from"] = min(starts)
+        if ends:
+            duplicate["valid_to"] = max(ends)
+    return unique
 
 
 def collect_billa(products: list) -> dict:
@@ -228,29 +331,26 @@ def collect_billa(products: list) -> dict:
                 continue
             for page_number, page_text in pages:
                 for block in _product_blocks(page_text, product):
-                    parsed = _price_for_product_line(block)
+                    parsed = _prices_for_product_block(block)
                     if parsed is None:
                         continue
-                    price, price_note = parsed
                     candidates.append({
                         "product_id": product.id, "product_name": product.name,
-                        "matched_text": block[:700], "price": price, "regular_price": None,
+                        "matched_text": block[:700],
+                        **parsed,
                         "valid_from": valid_from, "valid_to": valid_to,
                         "source_url": flyer["url"], "store": STORE, "flyer_page": page_number,
-                        "flyer_label": flyer["label"], "loyalty_required": False,
-                        "loyalty_program": None, "match_type": "pdf_text",
-                        "requires_review": True,
-                        "price_note": price_note + " Automatický návrh; před uložením ověř cenu, klubovou podmínku a platnost."
+                        "flyer_label": flyer["label"],
+                        "loyalty_program": "BILLA klub" if parsed["loyalty_required"] else None,
+                        "match_type": "pdf_text", "requires_review": True,
+                        "price_note": parsed["price_note"] + " Automatický návrh; před uložením ověř cenu, klubovou podmínku a platnost."
                     })
-    unique = {}
-    for item in candidates:
-        key = (item["product_id"], item["price"], item["source_url"], item["flyer_page"])
-        unique[key] = item
+    unique = _deduplicate_candidates(candidates)
     return {
         "store": STORE, "source_url": SOURCE_URL, "fetched_at": datetime.now(LOCAL_TZ).isoformat(),
         "scanned_documents": scanned_documents, "failed_documents": failed_documents,
         "discovered_documents": len(flyers), "document_diagnostics": document_diagnostics,
-        "matched_count": len(unique), "offers": list(unique.values()),
+        "matched_count": len(unique), "offers": unique,
         "message": ("Návrhy z veřejných PDF letáků BILLA. Ceny za 100 g se přepočítávají pouze při "
                     "jednoznačně uvedené gramáži produktu; ostatní nejednoznačné shody se vynechávají. "
                     "Ověř prodejnu, cenu, balení, platnost a podmínky BILLA klubu. Výsledky se automaticky neukládají.")
