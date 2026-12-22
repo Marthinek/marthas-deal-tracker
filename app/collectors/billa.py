@@ -138,7 +138,7 @@ def _parse_dates(text: str):
 
 
 def _prices_for_product_block(line: str) -> dict | None:
-    """Parse an explicit pack price and, when labelled, its BILLA-klub variant."""
+    """Parse pack prices and associate each amount with its nearby club wording."""
     units = list(UNIT_PRICE_RE.finditer(line))
     packages = [
         match for match in PACKAGE_RE.finditer(line)
@@ -147,18 +147,21 @@ def _prices_for_product_block(line: str) -> dict | None:
     ]
 
     if units:
-        if len(packages) != 1 or int(packages[0].group(1)) < 25 or len(units) > 2:
+        if len(packages) != 1 or int(packages[0].group(1)) < 25:
             return None
         grams = int(packages[0].group(1))
+        amounts = list(PRICE_RE.finditer(line))
+        if not 1 <= len(amounts) <= 2:
+            return None
         variants = []
-        for index, unit in enumerate(units):
-            next_start = units[index + 1].start() if index + 1 < len(units) else len(line)
-            label = normalize(line[unit.end():next_start])
+        for index, amount in enumerate(amounts):
+            next_start = amounts[index + 1].start() if index + 1 < len(amounts) else len(line)
+            label = normalize(line[amount.end():next_start])
             is_loyalty = bool(re.search(r"\\bs\\s+(?:billa\\s+)?klubem?\\b", label))
             is_without_loyalty = bool(re.search(r"\\bbez\\s+(?:billa\\s+)?klubu\\b", label))
             if is_loyalty == is_without_loyalty:
                 return None
-            unit_price = float(unit.group(1).replace(",", "."))
+            unit_price = float(amount.group(1).replace(",", "."))
             variants.append({
                 "price": round(unit_price * grams / 100, 2),
                 "loyalty": is_loyalty,
@@ -175,7 +178,7 @@ def _prices_for_product_block(line: str) -> dict | None:
                 "loyalty_price": loyalty[0],
                 "loyalty_required": True,
                 "price_label": "Cena bez BILLA klubu",
-                "price_note": "Běžná akční cena a samostatná cena s BILLA klubem; obě přepočtené z ceny za 100 g podle uvedené gramáže.",
+                "price_note": "Cena bez klubu a samostatná cena s BILLA klubem; obě přepočtené z ceny za 100 g podle uvedené gramáže.",
             }
 
         item = variants[0]
@@ -188,7 +191,6 @@ def _prices_for_product_block(line: str) -> dict | None:
             "price_note": "Cena přepočtená z ceny za 100 g podle uvedené gramáže.",
         }
 
-    # A unit price without an explicit package size is never a pack price.
     if re.search(r"100\\s*g\\s*=", line, re.I):
         return None
     prices = [float(value.replace(",", ".")) for value in PRICE_RE.findall(line)]
