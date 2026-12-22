@@ -159,12 +159,15 @@ def _prices_for_product_block(line: str) -> dict | None:
             label = normalize(line[amount.end():next_start])
             is_loyalty = bool(re.search(r"\\bs\\s+(?:billa\\s+)?klubem?\\b", label))
             is_without_loyalty = bool(re.search(r"\\bbez\\s+(?:billa\\s+)?klubu\\b", label))
-            if is_loyalty == is_without_loyalty:
+            if len(amounts) > 1 and is_loyalty == is_without_loyalty:
+                return None
+            if len(amounts) == 1 and is_loyalty and is_without_loyalty:
                 return None
             unit_price = float(amount.group(1).replace(",", "."))
             variants.append({
                 "price": round(unit_price * grams / 100, 2),
                 "loyalty": is_loyalty,
+                "without_loyalty": is_without_loyalty,
             })
 
         if len(variants) == 2:
@@ -187,7 +190,9 @@ def _prices_for_product_block(line: str) -> dict | None:
             "regular_price": None,
             "loyalty_price": None,
             "loyalty_required": item["loyalty"],
-            "price_label": "Cena s BILLA klubem" if item["loyalty"] else "Cena bez BILLA klubu",
+            "price_label": ("Cena s BILLA klubem" if item["loyalty"] else
+                            "Cena bez BILLA klubu" if item["without_loyalty"] else
+                            "Cena z letáku – podmínka neurčena"),
             "price_note": "Cena přepočtená z ceny za 100 g podle uvedené gramáže.",
         }
 
