@@ -264,30 +264,56 @@ def _validity_label(valid_from, valid_to, now: datetime | None = None) -> str:
     return "Platnost aktuálního letáku"
 
 
+def _candidate_periods_overlap(left: dict, right: dict) -> bool:
+    left_start, left_end = left.get("valid_from"), left.get("valid_to")
+    right_start, right_end = right.get("valid_from"), right.get("valid_to")
+    if left_start is None or left_end is None or right_start is None or right_end is None:
+        return left_start == right_start and left_end == right_end
+    return left_start <= right_end and right_start <= left_end
+
+
+def _is_unlabelled_price_variant(single: dict, paired: dict) -> bool:
+    """Identify a standalone price already represented by a verified club-price pair."""
+    if single.get("loyalty_required") or single.get("loyalty_price") is not None:
+        return False
+    if paired.get("loyalty_required") is not True or paired.get("loyalty_price") is None:
+        return False
+    return single.get("price") in {paired.get("price"), paired.get("loyalty_price")}
+
+
 def _deduplicate_candidates(candidates: list[dict]) -> list[dict]:
-    """Merge identical price variants from flyers with equal or overlapping dates."""
+    """Merge duplicate flyer hits, including standalone prices covered by an explicit pair.
+
+    Explicit BILLA-club/non-club pairs take precedence over an otherwise identical
+    unlabelled single-price hit from an overlapping flyer. The standalone source is
+    retained, but it does not become a second offer.
+    """
     unique: list[dict] = []
-    for item in candidates:
-        core = (
-            item["product_id"], item["store"], item["price"],
-            item.get("regular_price"), item.get("loyalty_price"),
-        )
+    # Keep the richer, explicitly labelled pair before standalone price hits.
+    ordered = sorted(
+        candidates,
+        key=lambda item: bool(item.get("loyalty_required") and item.get("loyalty_price") is not None),
+        reverse=True,
+    )
+    for item in ordered:
         duplicate = None
         for existing in unique:
-            existing_core = (
-                existing["product_id"], existing["store"], existing["price"],
-                existing.get("regular_price"), existing.get("loyalty_price"),
+            same_product_store = (
+                existing["product_id"] == item["product_id"]
+                and existing["store"] == item["store"]
             )
-            if existing_core != core:
+            if not same_product_store or not _candidate_periods_overlap(existing, item):
                 continue
-            left_start, left_end = existing.get("valid_from"), existing.get("valid_to")
-            right_start, right_end = item.get("valid_from"), item.get("valid_to")
-            if left_start is None or left_end is None or right_start is None or right_end is None:
-                same_period = left_start == right_start and left_end == right_end
-                overlaps = same_period
-            else:
-                overlaps = left_start <= right_end and right_start <= left_end
-            if overlaps:
+            same_offer = (
+                existing["price"] == item["price"]
+                and existing.get("regular_price") == item.get("regular_price")
+                and existing.get("loyalty_price") == item.get("loyalty_price")
+            )
+            covered_variant = (
+                _is_unlabelled_price_variant(item, existing)
+                or _is_unlabelled_price_variant(existing, item)
+            )
+            if same_offer or covered_variant:
                 duplicate = existing
                 break
 
@@ -309,6 +335,9 @@ def _deduplicate_candidates(candidates: list[dict]) -> list[dict]:
             duplicate["valid_from"] = min(starts)
         if ends:
             duplicate["valid_to"] = max(ends)
+        duplicate["validity_label"] = _validity_label(
+            duplicate.get("valid_from"), duplicate.get("valid_to")
+        )
     return unique
 
 
