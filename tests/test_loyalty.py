@@ -2,7 +2,7 @@ import unittest
 
 from app.collectors.loyalty import detect_loyalty_condition
 from types import SimpleNamespace
-from app.collectors.billa import _price_for_product_line, _product_blocks
+from app.collectors.billa import _price_for_product_line, _prices_for_product_block, _product_blocks
 
 
 class LoyaltyDetectionTests(unittest.TestCase):
@@ -87,6 +87,34 @@ více druhů
     def test_rejects_multiple_unit_prices_in_one_block(self):
         self.assertIsNone(_price_for_product_line(
             "Lindor Pralinky 200 g 100 g = 59,45 Kč 100 g = 64,95 Kč"
+        ))
+
+    def test_parses_billa_club_and_non_club_prices_separately(self):
+        parsed = _prices_for_product_block(
+            "Lindor Pralinky 200 g více druhů "
+            "100 g = 59,45 Kč s Klubem/ 134,95 Kč bez Klubu"
+        )
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["price"], 269.90)
+        self.assertEqual(parsed["loyalty_price"], 118.90)
+        self.assertTrue(parsed["loyalty_required"])
+        self.assertEqual(parsed["price_label"], "Cena bez BILLA klubu")
+
+    def test_accepts_single_unit_price_without_assuming_loyalty(self):
+        parsed = _prices_for_product_block("Lindor Pralinky 200 g 100 g = 64,95 Kč")
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["price"], 129.90)
+        self.assertFalse(parsed["loyalty_required"])
+        self.assertEqual(parsed["price_label"], "Cena z letáku – podmínka neurčena")
+
+    def test_rejects_two_prices_without_explicit_separate_conditions(self):
+        self.assertIsNone(_prices_for_product_block(
+            "Lindor Pralinky 200 g 100 g = 59,45 Kč / 134,95 Kč"
+        ))
+
+    def test_rejects_two_prices_with_same_loyalty_condition(self):
+        self.assertIsNone(_prices_for_product_block(
+            "Lindor Pralinky 200 g 100 g = 59,45 Kč s Klubem / 64,95 Kč s Klubem"
         ))
 
 if __name__ == "__main__":
