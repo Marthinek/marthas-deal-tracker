@@ -273,24 +273,44 @@ def collect_billa(products: list) -> dict:
                 continue
             for page_number, page_text in pages:
                 for block in _product_blocks(page_text, product):
-                    parsed = _price_for_product_line(block)
+                    parsed = _prices_for_product_block(block)
                     if parsed is None:
                         continue
-                    price, price_note = parsed
                     candidates.append({
                         "product_id": product.id, "product_name": product.name,
-                        "matched_text": block[:700], "price": price, "regular_price": None,
+                        "matched_text": block[:700],
+                        **parsed,
                         "valid_from": valid_from, "valid_to": valid_to,
                         "source_url": flyer["url"], "store": STORE, "flyer_page": page_number,
-                        "flyer_label": flyer["label"], "loyalty_required": False,
-                        "loyalty_program": None, "match_type": "pdf_text",
-                        "requires_review": True,
-                        "price_note": price_note + " Automatický návrh; před uložením ověř cenu, klubovou podmínku a platnost."
+                        "flyer_label": flyer["label"],
+                        "loyalty_program": "BILLA klub" if parsed["loyalty_required"] else None,
+                        "match_type": "pdf_text", "requires_review": True,
+                        "price_note": parsed["price_note"] + " Automatický návrh; před uložením ověř cenu, klubovou podmínku a platnost."
                     })
+    # Collapse the same price pair found in overlapping flyer PDFs while
+    # retaining every source reference for manual verification.
     unique = {}
     for item in candidates:
-        key = (item["product_id"], item["price"], item["source_url"], item["flyer_page"])
-        unique[key] = item
+        key = (
+            item["product_id"], item["store"], item["price"],
+            item.get("regular_price"), item.get("loyalty_price"),
+            item["valid_from"], item["valid_to"],
+        )
+        if key not in unique:
+            item["sources"] = [{
+                "source_url": item["source_url"],
+                "flyer_page": item["flyer_page"],
+                "flyer_label": item["flyer_label"],
+            }]
+            unique[key] = item
+        else:
+            source = {
+                "source_url": item["source_url"],
+                "flyer_page": item["flyer_page"],
+                "flyer_label": item["flyer_label"],
+            }
+            if source not in unique[key]["sources"]:
+                unique[key]["sources"].append(source)
     return {
         "store": STORE, "source_url": SOURCE_URL, "fetched_at": datetime.now(LOCAL_TZ).isoformat(),
         "scanned_documents": scanned_documents, "failed_documents": failed_documents,
