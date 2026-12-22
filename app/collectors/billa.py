@@ -243,6 +243,55 @@ def _product_blocks(page_text: str, product, max_lines: int = 6) -> list[str]:
     return list(dict.fromkeys(blocks))
 
 
+
+def _deduplicate_candidates(candidates: list[dict]) -> list[dict]:
+    """Merge identical price variants from flyers with equal or overlapping dates."""
+    unique: list[dict] = []
+    for item in candidates:
+        core = (
+            item["product_id"], item["store"], item["price"],
+            item.get("regular_price"), item.get("loyalty_price"),
+        )
+        duplicate = None
+        for existing in unique:
+            existing_core = (
+                existing["product_id"], existing["store"], existing["price"],
+                existing.get("regular_price"), existing.get("loyalty_price"),
+            )
+            if existing_core != core:
+                continue
+            left_start, left_end = existing.get("valid_from"), existing.get("valid_to")
+            right_start, right_end = item.get("valid_from"), item.get("valid_to")
+            if left_start is None or left_end is None or right_start is None or right_end is None:
+                same_period = left_start == right_start and left_end == right_end
+                overlaps = same_period
+            else:
+                overlaps = left_start <= right_end and right_start <= left_end
+            if overlaps:
+                duplicate = existing
+                break
+
+        source = {
+            "source_url": item["source_url"],
+            "flyer_page": item["flyer_page"],
+            "flyer_label": item["flyer_label"],
+        }
+        if duplicate is None:
+            item["sources"] = [source]
+            unique.append(item)
+            continue
+
+        if source not in duplicate["sources"]:
+            duplicate["sources"].append(source)
+        starts = [value for value in (duplicate.get("valid_from"), item.get("valid_from")) if value is not None]
+        ends = [value for value in (duplicate.get("valid_to"), item.get("valid_to")) if value is not None]
+        if starts:
+            duplicate["valid_from"] = min(starts)
+        if ends:
+            duplicate["valid_to"] = max(ends)
+    return unique
+
+
 def collect_billa(products: list) -> dict:
     flyers = _discover_flyers()
     candidates = []
@@ -294,35 +343,12 @@ def collect_billa(products: list) -> dict:
                         "match_type": "pdf_text", "requires_review": True,
                         "price_note": parsed["price_note"] + " Automatický návrh; před uložením ověř cenu, klubovou podmínku a platnost."
                     })
-    # Collapse the same price pair found in overlapping flyer PDFs while
-    # retaining every source reference for manual verification.
-    unique = {}
-    for item in candidates:
-        key = (
-            item["product_id"], item["store"], item["price"],
-            item.get("regular_price"), item.get("loyalty_price"),
-            item["valid_from"], item["valid_to"],
-        )
-        if key not in unique:
-            item["sources"] = [{
-                "source_url": item["source_url"],
-                "flyer_page": item["flyer_page"],
-                "flyer_label": item["flyer_label"],
-            }]
-            unique[key] = item
-        else:
-            source = {
-                "source_url": item["source_url"],
-                "flyer_page": item["flyer_page"],
-                "flyer_label": item["flyer_label"],
-            }
-            if source not in unique[key]["sources"]:
-                unique[key]["sources"].append(source)
+    unique = _deduplicate_candidates(candidates)
     return {
         "store": STORE, "source_url": SOURCE_URL, "fetched_at": datetime.now(LOCAL_TZ).isoformat(),
         "scanned_documents": scanned_documents, "failed_documents": failed_documents,
         "discovered_documents": len(flyers), "document_diagnostics": document_diagnostics,
-        "matched_count": len(unique), "offers": list(unique.values()),
+        "matched_count": len(unique), "offers": unique,
         "message": ("Návrhy z veřejných PDF letáků BILLA. Ceny za 100 g se přepočítávají pouze při "
                     "jednoznačně uvedené gramáži produktu; ostatní nejednoznačné shody se vynechávají. "
                     "Ověř prodejnu, cenu, balení, platnost a podmínky BILLA klubu. Výsledky se automaticky neukládají.")
