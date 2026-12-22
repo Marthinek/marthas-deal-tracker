@@ -167,6 +167,55 @@ Další výrobek 99,90 Kč
             "Připravovaná nabídka",
         )
 
+    def test_deduplicates_unlabelled_hit_covered_by_explicit_club_pair(self):
+        from datetime import datetime
+        paired = {
+            "product_id": 3, "store": "BILLA", "price": 269.90,
+            "regular_price": None, "loyalty_price": 118.90,
+            "loyalty_required": True,
+            "valid_from": datetime(2026, 12, 16),
+            "valid_to": datetime(2026, 12, 31),
+            "source_url": "https://example.test/club.pdf",
+            "flyer_page": 1, "flyer_label": "Klubový leták",
+        }
+        standalone = {
+            "product_id": 3, "store": "BILLA", "price": 118.90,
+            "regular_price": None, "loyalty_price": None,
+            "loyalty_required": False,
+            "valid_from": datetime(2026, 12, 17),
+            "valid_to": datetime(2026, 12, 24),
+            "source_url": "https://example.test/regular.pdf",
+            "flyer_page": 4, "flyer_label": "Velký leták",
+        }
+        result = _deduplicate_candidates([standalone, paired])
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["price"], 269.90)
+        self.assertEqual(result[0]["loyalty_price"], 118.90)
+        self.assertTrue(result[0]["loyalty_required"])
+        self.assertEqual(len(result[0]["sources"]), 2)
+
+    def test_keeps_unlabelled_price_when_pair_validity_does_not_overlap(self):
+        from datetime import datetime
+        paired = {
+            "product_id": 3, "store": "BILLA", "price": 269.90,
+            "regular_price": None, "loyalty_price": 118.90,
+            "loyalty_required": True,
+            "valid_from": datetime(2026, 12, 1),
+            "valid_to": datetime(2026, 12, 10),
+            "source_url": "https://example.test/club.pdf",
+            "flyer_page": 1, "flyer_label": "Klubový leták",
+        }
+        standalone = {
+            "product_id": 3, "store": "BILLA", "price": 118.90,
+            "regular_price": None, "loyalty_price": None,
+            "loyalty_required": False,
+            "valid_from": datetime(2026, 12, 11),
+            "valid_to": datetime(2026, 12, 20),
+            "source_url": "https://example.test/regular.pdf",
+            "flyer_page": 4, "flyer_label": "Velký leták",
+        }
+        self.assertEqual(len(_deduplicate_candidates([standalone, paired])), 2)
+
     def test_deduplicates_same_price_pair_from_overlapping_flyers(self):
         from datetime import datetime
         base = {
