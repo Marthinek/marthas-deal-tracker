@@ -196,7 +196,9 @@ def _prices_for_product_block(line: str) -> dict | None:
             "price_note": "Cena přepočtená z ceny za 100 g podle uvedené gramáže.",
         }
 
-    if re.search(r"100\s*g\s*=", line, re.I):
+    # Reject unit-price expressions (including per-kg prices) unless the
+    # supported 100 g conversion path above handled them with an explicit pack size.
+    if re.search(r"\b\d+(?:[.,]\d+)?\s*(?:g|kg|ml|l)\s*=", line, re.I):
         return None
     prices = [float(value.replace(",", ".")) for value in PRICE_RE.findall(line)]
     if len(prices) != 1:
