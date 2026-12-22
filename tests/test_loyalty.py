@@ -117,6 +117,56 @@ více druhů
             "Lindor Pralinky 200 g 100 g = 59,45 Kč s Klubem / 64,95 Kč s Klubem"
         ))
 
+    def test_joins_second_price_on_line_after_explicit_slash(self):
+        product = SimpleNamespace(name="Lindor Pralinky", synonyms="")
+        page = """Lindor
+Pralinky
+200 g
+více druhů
+100 g = 59,45 Kč s Klubem/
+134,95 Kč bez Klubu
+Další výrobek
+"""
+        blocks = _product_blocks(page, product)
+        self.assertEqual(len(blocks), 1)
+        parsed = _prices_for_product_block(blocks[0])
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["price"], 269.90)
+        self.assertEqual(parsed["loyalty_price"], 118.90)
+        self.assertEqual(parsed["price_label"], "Cena bez BILLA klubu")
+
+    def test_does_not_append_neighbour_price_without_slash_continuation(self):
+        product = SimpleNamespace(name="Lindor Pralinky", synonyms="")
+        page = """Lindor
+Pralinky
+200 g
+100 g = 59,45 Kč s Klubem
+Další výrobek 99,90 Kč
+"""
+        blocks = _product_blocks(page, product)
+        self.assertEqual(len(blocks), 1)
+        self.assertNotIn("99,90", blocks[0])
+        parsed = _prices_for_product_block(blocks[0])
+        self.assertEqual(parsed["price"], 118.90)
+        self.assertIsNone(parsed["loyalty_price"])
+
+    def test_validity_label_marks_missing_dates_as_unverified(self):
+        from app.collectors.billa import _validity_label
+        self.assertEqual(_validity_label(None, None), "Platnost neověřena")
+
+    def test_validity_label_distinguishes_expired_and_upcoming(self):
+        from datetime import datetime
+        from app.collectors.billa import _validity_label
+        now = datetime(2026, 12, 22, 12, 0)
+        self.assertEqual(
+            _validity_label(datetime(2026, 12, 1), datetime(2026, 12, 20), now),
+            "Ukončená nabídka",
+        )
+        self.assertEqual(
+            _validity_label(datetime(2026, 12, 23), datetime(2026, 12, 31), now),
+            "Připravovaná nabídka",
+        )
+
     def test_deduplicates_same_price_pair_from_overlapping_flyers(self):
         from datetime import datetime
         base = {
