@@ -157,8 +157,8 @@ def _prices_for_product_block(line: str) -> dict | None:
         for index, amount in enumerate(amounts):
             next_start = amounts[index + 1].start() if index + 1 < len(amounts) else len(line)
             label = normalize(line[amount.end():next_start])
-            is_loyalty = bool(re.search(r"\\bs\\s+(?:billa\\s+)?klubem?\\b", label))
-            is_without_loyalty = bool(re.search(r"\\bbez\\s+(?:billa\\s+)?klubu\\b", label))
+            is_loyalty = bool(re.search(r"\bs\s+(?:billa\s+)?klubem?\b", label))
+            is_without_loyalty = bool(re.search(r"\bbez\s+(?:billa\s+)?klubu\b", label))
             if len(amounts) > 1 and is_loyalty == is_without_loyalty:
                 return None
             if len(amounts) == 1 and is_loyalty and is_without_loyalty:
@@ -196,7 +196,7 @@ def _prices_for_product_block(line: str) -> dict | None:
             "price_note": "Cena přepočtená z ceny za 100 g podle uvedené gramáže.",
         }
 
-    if re.search(r"100\\s*g\\s*=", line, re.I):
+    if re.search(r"100\s*g\s*=", line, re.I):
         return None
     prices = [float(value.replace(",", ".")) for value in PRICE_RE.findall(line)]
     if len(prices) != 1:
