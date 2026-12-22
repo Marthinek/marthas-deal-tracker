@@ -221,8 +221,8 @@ def _price_for_product_line(line: str) -> tuple[float, str] | None:
     return parsed["price"], parsed["price_note"]
 
 
-def _product_blocks(page_text: str, product, max_lines: int = 6) -> list[str]:
-    """Build short forward-only text blocks anchored by the first product-name term."""
+def _product_blocks(page_text: str, product, max_lines: int = 10) -> list[str]:
+    """Build conservative product blocks, following explicit split-price continuations."""
     lines = [re.sub(r"\s+", " ", item).strip() for item in page_text.splitlines()]
     terms = [term for term in normalize(product.name).split() if len(term) > 2]
     if not terms:
@@ -237,13 +237,31 @@ def _product_blocks(page_text: str, product, max_lines: int = 6) -> list[str]:
         for candidate in lines[index:index + max_lines]:
             if block_lines and anchor in normalize(candidate).split():
                 break
-            if candidate:
-                block_lines.append(candidate)
+            if not candidate:
+                continue
+            block_lines.append(candidate)
+            # PDF extraction may put a second price on the following line.
+            # Continue only when a trailing slash explicitly signals a pair;
+            # otherwise stop before a neighbouring product's price.
+            if PRICE_RE.search(candidate) and not candidate.rstrip().endswith(("/", "／")):
+                break
         block = " ".join(block_lines)
         if _matches(product, block):
             blocks.append(block)
     return list(dict.fromkeys(blocks))
 
+
+
+def _validity_label(valid_from, valid_to, now: datetime | None = None) -> str:
+    """Describe flyer validity without treating missing dates as current."""
+    if valid_from is None or valid_to is None:
+        return "Platnost neověřena"
+    now = now or datetime.now(LOCAL_TZ).replace(tzinfo=None)
+    if valid_to < now:
+        return "Ukončená nabídka"
+    if valid_from > now:
+        return "Připravovaná nabídka"
+    return "Platnost aktuálního letáku"
 
 
 def _deduplicate_candidates(candidates: list[dict]) -> list[dict]:
@@ -339,6 +357,7 @@ def collect_billa(products: list) -> dict:
                         "matched_text": block[:700],
                         **parsed,
                         "valid_from": valid_from, "valid_to": valid_to,
+                        "validity_label": _validity_label(valid_from, valid_to),
                         "source_url": flyer["url"], "store": STORE, "flyer_page": page_number,
                         "flyer_label": flyer["label"],
                         "loyalty_program": "BILLA klub" if parsed["loyalty_required"] else None,
