@@ -2,7 +2,7 @@ import unittest
 
 from app.collectors.loyalty import detect_loyalty_condition
 from types import SimpleNamespace
-from app.collectors.billa import _price_for_product_line, _prices_for_product_block, _product_blocks
+from app.collectors.billa import _deduplicate_candidates, _price_for_product_line, _prices_for_product_block, _product_blocks
 
 
 class LoyaltyDetectionTests(unittest.TestCase):
@@ -116,6 +116,29 @@ více druhů
         self.assertIsNone(_prices_for_product_block(
             "Lindor Pralinky 200 g 100 g = 59,45 Kč s Klubem / 64,95 Kč s Klubem"
         ))
+
+    def test_deduplicates_same_price_pair_from_overlapping_flyers(self):
+        from datetime import datetime
+        base = {
+            "product_id": 3, "store": "BILLA", "price": 269.90,
+            "regular_price": None, "loyalty_price": 118.90,
+            "valid_from": datetime(2026, 12, 16),
+            "valid_to": datetime(2026, 12, 31),
+            "source_url": "https://example.test/large.pdf",
+            "flyer_page": 1, "flyer_label": "Velký leták",
+        }
+        second = dict(base)
+        second.update({
+            "valid_from": datetime(2026, 12, 17),
+            "valid_to": datetime(2026, 12, 24),
+            "source_url": "https://example.test/small.pdf",
+            "flyer_page": 4, "flyer_label": "Malý leták",
+        })
+        result = _deduplicate_candidates([base, second])
+        self.assertEqual(len(result), 1)
+        self.assertEqual(len(result[0]["sources"]), 2)
+        self.assertEqual(result[0]["valid_from"], datetime(2026, 12, 16))
+        self.assertEqual(result[0]["valid_to"], datetime(2026, 12, 31))
 
 if __name__ == "__main__":
     unittest.main()
