@@ -137,34 +137,79 @@ def _parse_dates(text: str):
     return start, end
 
 
-def _price_for_product_line(line: str) -> tuple[float, str] | None:
-    """Return a pack price only when its relationship to the product is explicit."""
+def _prices_for_product_block(line: str) -> dict | None:
+    """Parse an explicit pack price and, when labelled, its BILLA-klub variant."""
     units = list(UNIT_PRICE_RE.finditer(line))
-    # The "100 g" inside "100 g = X Kč" is the unit-price basis,
-    # not the product's package size. Exclude that span before counting
-    # explicit package gramages (for example, the separate "200 g").
     packages = [
         match for match in PACKAGE_RE.finditer(line)
         if not any(unit.start() <= match.start() and match.end() <= unit.end()
                    for unit in units)
     ]
-    if len(units) == 1 and len(packages) == 1:
-        unit = units[0]
-        package = packages[0]
-        unit_price = float(unit.group(1).replace(",", "."))
-        grams = int(package.group(1))
-        if grams >= 25:
-            return round(unit_price * grams / 100, 2), "Cena přepočtená z ceny za 100 g podle uvedené gramáže."
-        return None
-    # If a unit-price expression is present but package size is absent, do not
-    # mistake the unit price for the whole pack price.
-    if re.search(r"100\s*g\s*=", line, re.I):
+
+    if units:
+        if len(packages) != 1 or int(packages[0].group(1)) < 25 or len(units) > 2:
+            return None
+        grams = int(packages[0].group(1))
+        variants = []
+        for index, unit in enumerate(units):
+            next_start = units[index + 1].start() if index + 1 < len(units) else len(line)
+            label = normalize(line[unit.end():next_start])
+            is_loyalty = bool(re.search(r"\\bs\\s+(?:billa\\s+)?klubem?\\b", label))
+            is_without_loyalty = bool(re.search(r"\\bbez\\s+(?:billa\\s+)?klubu\\b", label))
+            if is_loyalty == is_without_loyalty:
+                return None
+            unit_price = float(unit.group(1).replace(",", "."))
+            variants.append({
+                "price": round(unit_price * grams / 100, 2),
+                "loyalty": is_loyalty,
+            })
+
+        if len(variants) == 2:
+            loyalty = [item["price"] for item in variants if item["loyalty"]]
+            standard = [item["price"] for item in variants if not item["loyalty"]]
+            if len(loyalty) != 1 or len(standard) != 1:
+                return None
+            return {
+                "price": standard[0],
+                "regular_price": None,
+                "loyalty_price": loyalty[0],
+                "loyalty_required": True,
+                "price_label": "Cena bez BILLA klubu",
+                "price_note": "Běžná akční cena a samostatná cena s BILLA klubem; obě přepočtené z ceny za 100 g podle uvedené gramáže.",
+            }
+
+        item = variants[0]
+        return {
+            "price": item["price"],
+            "regular_price": None,
+            "loyalty_price": None,
+            "loyalty_required": item["loyalty"],
+            "price_label": "Cena s BILLA klubem" if item["loyalty"] else "Cena bez BILLA klubu",
+            "price_note": "Cena přepočtená z ceny za 100 g podle uvedené gramáže.",
+        }
+
+    # A unit price without an explicit package size is never a pack price.
+    if re.search(r"100\\s*g\\s*=", line, re.I):
         return None
     prices = [float(value.replace(",", ".")) for value in PRICE_RE.findall(line)]
-    if len(prices) == 1:
-        return prices[0], "Jedna cena uvedená přímo na řádku produktu; ověřit v letáku."
-    return None
+    if len(prices) != 1:
+        return None
+    return {
+        "price": prices[0],
+        "regular_price": None,
+        "loyalty_price": None,
+        "loyalty_required": False,
+        "price_label": "Cena uvedená v letáku",
+        "price_note": "Jedna cena uvedená přímo v bloku produktu; ověřit v letáku.",
+    }
 
+
+def _price_for_product_line(line: str) -> tuple[float, str] | None:
+    """Backward-compatible single-price helper used by focused parser tests."""
+    parsed = _prices_for_product_block(line)
+    if parsed is None:
+        return None
+    return parsed["price"], parsed["price_note"]
 
 
 def _product_blocks(page_text: str, product, max_lines: int = 6) -> list[str]:
