@@ -73,7 +73,8 @@ An offer belongs to exactly one product and one store. Multiple offers for the s
 | 0.4.4 | Fix decoding and validation of BILLA flyer PDF URLs |
 | 0.4.5 | Persistent loyalty-program settings and separate loyalty prices |
 | 0.4.6 | Shared Czech loyalty-condition wording detection and confidence labels |
-| 0.4.10 | Separate paired BILLA klub/non-klub prices and deduplicate matching flyer candidates |\n| 0.4.x | Further retailer collectors and matching improvements |
+| 0.4.10 | Separate paired BILLA klub/non-klub prices and deduplicate matching flyer candidates |
+| 0.4.x | Further retailer collectors and matching improvements |
 | 0.5.x | MQTT publishing and Home Assistant dashboard |
 | 1.0.0 | Stable self-hosted release and deployment documentation |
 
