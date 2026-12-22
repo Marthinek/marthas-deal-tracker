@@ -2,7 +2,7 @@ import unittest
 
 from app.collectors.loyalty import detect_loyalty_condition
 from types import SimpleNamespace
-from app.collectors.billa import _deduplicate_candidates, _price_for_product_line, _prices_for_product_block, _product_blocks
+from app.collectors.billa import _deduplicate_candidates, _parse_flyer_dates, _price_for_product_line, _prices_for_product_block, _product_blocks
 
 
 class LoyaltyDetectionTests(unittest.TestCase):
@@ -238,6 +238,25 @@ Další výrobek 99,90 Kč
         self.assertEqual(len(result[0]["sources"]), 2)
         self.assertEqual(result[0]["valid_from"], datetime(2026, 12, 16))
         self.assertEqual(result[0]["valid_to"], datetime(2026, 12, 31))
+
+    def test_recovers_validity_from_double_encoded_pdf_filename(self):
+        url = (
+            "https://view.publitas.com/64069/3625601/pdfs/example.pdf?"
+            "response-content-disposition=attachment%3B+filename%2A%3DUTF-8%27%27"
+            "BILLA.cz%2520-%2520V%25C3%25A1no%25C4%258Dn%25C3%25AD%2520mal%25C3%25BD"
+            "%2520let%25C3%25A1k%252021.%252012.%2520-%252024.12.%25202026.pdf"
+        )
+        start, end = _parse_flyer_dates("Lindor Pralinky 200 g 100 g = 64,95 Kč", url)
+        self.assertEqual(start.isoformat(), "2026-12-21T00:00:00")
+        self.assertEqual(end.isoformat(), "2026-12-24T23:59:59")
+
+    def test_keeps_unknown_validity_when_filename_has_no_date(self):
+        start, end = _parse_flyer_dates(
+            "Lindor Pralinky 200 g 100 g = 64,95 Kč",
+            "https://view.publitas.com/64069/example.pdf",
+        )
+        self.assertIsNone(start)
+        self.assertIsNone(end)
 
 if __name__ == "__main__":
     unittest.main()
