@@ -123,12 +123,20 @@ async function scanPenny(){
 }
 $('scanPenny').addEventListener('click',scanPenny);
 
+function renderAlbertDiagnostics(items){
+ if(!items.length)return '';
+ return '<details style="margin:10px 0"><summary>Diagnostika zdrojů Albert ('+items.length+')</summary>'+items.map(d=>'<div class="offer" style="margin:7px 0"><strong>'+esc(d.label||'Albert leták')+' · '+esc(d.status)+'</strong><div class="muted">Typ zdroje: '+esc(d.source_type||'PDF')+' · HTTP: '+esc(d.http_status??'—')+' · '+esc(d.content_type||'typ neznámý')+' · '+Number(d.size_bytes||0).toLocaleString('cs-CZ')+' B</div><div class="muted">Stran: '+esc(d.page_count??'—')+' · stran s textem: '+esc(d.text_pages??'—')+' · znaků: '+Number(d.text_characters||0).toLocaleString('cs-CZ')+'</div>'+(d.error?'<div class="muted">Chyba: '+esc(d.error_type?d.error_type+': '+d.error:d.error)+'</div>':'')+'<a href="'+esc(d.url)+'" target="_blank" rel="noopener">Otevřít zdroj</a></div>').join('')+'</details>';
+}
 async function scanAlbert(){
- const button=$('scanAlbert'), box=$('albertResults');button.disabled=true;button.textContent='Vyhledávám…';box.textContent='Načítám oficiální letáky Albert a prohledávám jejich text…';
+ const button=$('scanAlbert'), box=$('albertResults');button.disabled=true;button.textContent='Vyhledávám…';box.textContent='Načítám oficiální letáky Albert a prohledávám PDF…';
  try{
   const result=await api('/api/collectors/albert/preview');
-  if(!result.offers.length){box.innerHTML='<div class="empty">V prohledaných PDF letácích nebyla nalezena jednoznačná shoda s aktivně sledovanými produkty. Prohledáno dokumentů: '+Number(result.scanned_documents||0)+'.</div><p class="muted">'+esc(result.message)+'</p>';return}
-  box.innerHTML='<p class="muted">Nalezeno návrhů: '+result.matched_count+'. Prohledáno PDF: '+Number(result.scanned_documents||0)+'. '+esc(result.message)+'</p>'+result.offers.map(o=>'<article class="offer" style="margin:8px 0"><strong>'+esc(o.product_name)+'</strong><div class="price">'+Number(o.price).toLocaleString('cs-CZ',{minimumFractionDigits:2})+' Kč</div><div class="muted">'+esc(o.matched_text)+'</div>'+loyaltyPreviewLabel(o)+'<a href="'+esc(o.source_url)+'" target="_blank" rel="noopener">Otevřít leták Albert</a><div class="muted">Strana '+Number(o.flyer_page)+'. Platnost a podmínky ceny vyžadují ruční ověření.</div></article>').join('');
+  const diagnostics=renderAlbertDiagnostics(result.document_diagnostics||[]);
+  if(!result.offers.length){
+   box.innerHTML='<div class="empty">V prohledaných veřejných PDF letácích nebyla nalezena jednoznačná shoda s aktivně sledovanými produkty. Nalezené PDF: '+Number(result.discovered_documents||0)+', prohledáno: '+Number(result.scanned_documents||0)+', nedostupné/neplatné: '+Number(result.failed_documents||0)+'.</div><p class="muted">'+esc(result.message)+'</p>'+diagnostics;
+   return;
+  }
+  box.innerHTML='<p class="muted">Nalezeno návrhů: '+result.matched_count+'. PDF: '+Number(result.scanned_documents||0)+' / '+Number(result.discovered_documents||0)+'. '+esc(result.message)+'</p>'+diagnostics+result.offers.map(o=>'<article class="offer" style="margin:8px 0"><strong>'+esc(o.product_name)+'</strong><div class="price-compare">'+(o.loyalty_price!=null?'<div class="price-option"><div class="muted">'+esc(o.price_label||'Cena bez aplikace')+'</div><strong>'+Number(o.price).toLocaleString('cs-CZ',{minimumFractionDigits:2})+' Kč</strong></div><div class="price-option preferred"><div class="muted">Cena s Můj Albert</div><strong>'+Number(o.loyalty_price).toLocaleString('cs-CZ',{minimumFractionDigits:2})+' Kč</strong></div>':'<div class="price-option"><div class="muted">'+esc(o.price_label||'Cena z letáku')+'</div><strong>'+Number(o.price).toLocaleString('cs-CZ',{minimumFractionDigits:2})+' Kč</strong></div>')+'</div>'+(o.regular_price?'<div class="muted">Běžná cena: '+Number(o.regular_price).toLocaleString('cs-CZ',{minimumFractionDigits:2})+' Kč</div>':'')+'<div class="muted">'+esc(o.matched_text)+'</div>'+loyaltyPreviewLabel(o)+'<div class="muted">'+esc(o.price_note||'')+'</div><a href="'+esc(o.source_url)+'" target="_blank" rel="noopener">Otevřít leták Albert</a><div class="muted">Strana '+Number(o.flyer_page)+'. '+esc(o.validity_label||'Platnost neověřena')+': '+dateText(o.valid_from)+' – '+dateText(o.valid_to)+'. Před uložením ověřit.</div></article>').join('');
  }catch(e){box.textContent='Chyba při vyhledávání: '+e.message}
  finally{button.disabled=false;button.textContent='Vyhledat v Albertu'}
 }
