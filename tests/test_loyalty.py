@@ -294,5 +294,44 @@ Další výrobek 99,90 Kč
         self.assertEqual(details[0]["source_url"], "https://example.test/large.pdf")
         self.assertEqual(details[0]["matched_text"], other["matched_text"])
 
+
+    def test_page_super_wednesday_overrides_general_flyer_validity(self):
+        from datetime import datetime
+        from app.collectors.billa import _parse_page_validity
+        start, end = _parse_page_validity(
+            "KAŽDÝ DEN VÝHODNĚ SUPER STŘEDA 16. 12. Lindor Pralinky",
+            datetime(2026, 12, 16), datetime(2026, 12, 31, 23, 59, 59),
+        )
+        self.assertEqual(start, datetime(2026, 12, 16))
+        self.assertEqual(end, datetime(2026, 12, 16, 23, 59, 59))
+
+    def test_page_valid_from_overrides_flyer_start_and_keeps_flyer_end(self):
+        from datetime import datetime
+        from app.collectors.billa import _parse_page_validity
+        flyer_end = datetime(2026, 12, 31, 23, 59, 59)
+        start, end = _parse_page_validity(
+            "PLATNOST OD 17.12. Lindor Pralinky 200 g",
+            datetime(2026, 12, 16), flyer_end,
+        )
+        self.assertEqual(start, datetime(2026, 12, 17))
+        self.assertEqual(end, flyer_end)
+
+    def test_page_validity_falls_back_to_flyer_dates_without_page_marker(self):
+        from datetime import datetime
+        from app.collectors.billa import _parse_page_validity
+        flyer_start = datetime(2026, 12, 16)
+        flyer_end = datetime(2026, 12, 31, 23, 59, 59)
+        self.assertEqual(
+            _parse_page_validity("Lindor Pralinky 200 g 100 g = 64,95 Kč", flyer_start, flyer_end),
+            (flyer_start, flyer_end),
+        )
+
+    def test_page_specific_periods_do_not_create_false_price_conflict(self):
+        from datetime import datetime
+        from app.collectors.billa import _candidate_periods_overlap
+        wednesday = {"valid_from": datetime(2026, 12, 16), "valid_to": datetime(2026, 12, 16, 23, 59, 59)}
+        regular = {"valid_from": datetime(2026, 12, 17), "valid_to": datetime(2026, 12, 31, 23, 59, 59)}
+        self.assertFalse(_candidate_periods_overlap(wednesday, regular))
+
 if __name__ == "__main__":
     unittest.main()
