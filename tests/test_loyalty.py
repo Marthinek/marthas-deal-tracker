@@ -316,6 +316,24 @@ Další výrobek 99,90 Kč
         self.assertEqual(start, datetime(2026, 12, 17))
         self.assertEqual(end, flyer_end)
 
+    def test_explicit_page_valid_from_takes_precedence_over_general_flyer_date_range(self):
+        from datetime import datetime
+        from app.collectors.billa import _parse_page_validity
+        flyer_start = datetime(2026, 12, 16)
+        flyer_end = datetime(2026, 12, 24, 23, 59, 59)
+        page_text = """PLATNOST
+OD 17. 12.
+Lindor
+Pralinky
+200 g
+více druhů
+100 g = 64,95 Kč
+Nabídka platí od středy 16. 12. do čtvrtka 24. 12. 2026."""
+        self.assertEqual(
+            _parse_page_validity(page_text, flyer_start, flyer_end),
+            (datetime(2026, 12, 17), flyer_end),
+        )
+
     def test_page_validity_falls_back_to_flyer_dates_without_page_marker(self):
         from datetime import datetime
         from app.collectors.billa import _parse_page_validity
