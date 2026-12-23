@@ -334,6 +334,63 @@ Nabídka platí od středy 16. 12. do čtvrtka 24. 12. 2026."""
             (datetime(2026, 12, 17), flyer_end),
         )
 
+    def test_extracts_lindor_club_pair_when_slash_marker_is_on_its_own_line(self):
+        product = SimpleNamespace(name="Lindor Pralinky", synonyms="")
+        page = """Lindor
+Pralinky
+200 g
+více
+druhů
+100 g = 64,95 Kč
+s Klubem/
+134,95 Kč bez Klubu
+Emco
+Super ovocný hadík
+PLATNOST
+OD 17. 12."""
+        blocks = _product_blocks(page, product)
+        self.assertEqual(len(blocks), 1)
+        self.assertIn("s Klubem/", blocks[0])
+        self.assertIn("134,95 Kč bez Klubu", blocks[0])
+        parsed = _prices_for_product_block(blocks[0])
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["price"], 269.90)
+        self.assertEqual(parsed["loyalty_price"], 129.90)
+        self.assertTrue(parsed["loyalty_required"])
+
+    def test_cover_date_range_accepts_czech_weekday_declensions(self):
+        from datetime import datetime
+        start, end = _parse_flyer_dates(
+            "Nabídka platí od středy 16. 12. do čtvrtka 24. 12. 2026.",
+            "https://view.publitas.com/64069/example.pdf",
+        )
+        self.assertEqual(start, datetime(2026, 12, 16))
+        self.assertEqual(end, datetime(2026, 12, 24, 23, 59, 59))
+
+    def test_realistic_lindor_page_27_uses_page_start_and_cover_end(self):
+        from datetime import datetime
+        from app.collectors.billa import _parse_page_validity
+        page = """SUPER
+CENA
+Lindor
+Pralinky
+200 g
+více
+druhů
+100 g = 64,95 Kč
+s Klubem/
+134,95 Kč bez Klubu
+Emco
+Super ovocný hadík
+PLATNOST
+OD 17. 12."""
+        flyer_start = datetime(2026, 12, 16)
+        flyer_end = datetime(2026, 12, 24, 23, 59, 59)
+        self.assertEqual(
+            _parse_page_validity(page, flyer_start, flyer_end),
+            (datetime(2026, 12, 17), flyer_end),
+        )
+
     def test_page_validity_falls_back_to_flyer_dates_without_page_marker(self):
         from datetime import datetime
         from app.collectors.billa import _parse_page_validity
