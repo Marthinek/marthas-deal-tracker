@@ -39,7 +39,7 @@ PACKAGE_RE = re.compile(r"(?<![\d.,])(\d+(?:[,.]\d+)?)\s*(kg|g|l|ml|ks)\b", re.I
 DATE_RANGE_RE = re.compile(
     r"(?:od\s+(?:[a-zá-ž]+\s+)?)?"
     r"(?P<d1>\d{1,2})\.\s*(?P<m1>\d{1,2})\.\s*(?P<y1>\d{4})?\s*"
-    r"(?:do|[-–—])\s*(?:[a-zá-ž]+\s+)?"
+    r"(?:www\.albert\.cz\s*)?(?:do|[-–—])\s*(?:[a-zá-ž]+\s+)?"
     r"(?P<d2>\d{1,2})\.\s*(?P<m2>\d{1,2})\.\s*(?P<y2>\d{4})?",
     re.I,
 )
