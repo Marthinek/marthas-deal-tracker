@@ -20,6 +20,13 @@ class AlbertDateTests(unittest.TestCase):
         self.assertEqual(start, datetime(2026, 12, 16))
         self.assertEqual(end, datetime(2026, 12, 20, 23, 59, 59))
 
+    def test_cover_range_allows_albert_domain_between_dates(self):
+        start, end = _parse_dates(
+            "Od středy 16. 12. 2026 www.albert.cz do neděle 20. 12. 2026"
+        )
+        self.assertEqual(start, datetime(2026, 12, 16))
+        self.assertEqual(end, datetime(2026, 12, 20, 23, 59, 59))
+
     def test_range_with_year_on_both_dates(self):
         start, end = _parse_dates("21.12.2026 – 24.12.2026")
         self.assertEqual(start, datetime(2026, 12, 21))
