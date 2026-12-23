@@ -2,7 +2,7 @@ import unittest
 
 from app.collectors.loyalty import detect_loyalty_condition
 from types import SimpleNamespace
-from app.collectors.billa import _deduplicate_candidates, _parse_flyer_dates, _price_for_product_line, _prices_for_product_block, _product_blocks
+from app.collectors.billa import _conflict_details, _deduplicate_candidates, _parse_flyer_dates, _price_for_product_line, _prices_for_product_block, _product_blocks
 
 
 class LoyaltyDetectionTests(unittest.TestCase):
@@ -276,6 +276,23 @@ Další výrobek 99,90 Kč
         result = _deduplicate_candidates([first, second])
         self.assertEqual(len(result), 2)
         self.assertNotEqual(result[0]["price"], result[1]["price"])
+
+
+    def test_conflict_details_include_other_flyer_source_and_page(self):
+        other = {
+            "price": 129.90,
+            "price_label": "Cena z letáku – podmínka neurčena",
+            "flyer_label": "Velký leták",
+            "flyer_page": 27,
+            "source_url": "https://example.test/large.pdf",
+            "matched_text": "Lindor Pralinky 200 g 100 g = 64,95 Kč",
+        }
+        details = _conflict_details([other])
+        self.assertEqual(details[0]["price"], 129.90)
+        self.assertEqual(details[0]["flyer_page"], 27)
+        self.assertEqual(details[0]["flyer_label"], "Velký leták")
+        self.assertEqual(details[0]["source_url"], "https://example.test/large.pdf")
+        self.assertEqual(details[0]["matched_text"], other["matched_text"])
 
 if __name__ == "__main__":
     unittest.main()
