@@ -7,7 +7,7 @@ import re
 import unicodedata
 from datetime import datetime
 from html.parser import HTMLParser
-from urllib.parse import urljoin, urlparse
+from urllib.parse import unquote, urljoin, urlparse
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
@@ -135,6 +135,21 @@ def _parse_dates(text: str):
     except ValueError:
         return None, None
     return start, end
+
+
+def _parse_flyer_dates(text: str, flyer_url: str):
+    """Use PDF text dates first, then the official flyer filename as a fallback.
+
+    BILLA's PDF text extraction occasionally omits the validity header. The
+    download URL still carries the original PDF filename in the
+    response-content-disposition query parameter, often URL-encoded twice.
+    """
+    dates = _parse_dates(text)
+    if dates != (None, None):
+        return dates
+
+    decoded_url = unquote(unquote(flyer_url))
+    return _parse_dates(decoded_url)
 
 
 def _prices_for_product_block(line: str) -> dict | None:
@@ -372,7 +387,7 @@ def collect_billa(products: list) -> dict:
             continue
         document_diagnostics.append(diagnostic)
         all_text = " ".join(text for _, text in pages)
-        valid_from, valid_to = _parse_dates(all_text)
+        valid_from, valid_to = _parse_flyer_dates(all_text, flyer["url"])
         for product in products:
             if not product.active:
                 continue
