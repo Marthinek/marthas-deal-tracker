@@ -409,6 +409,20 @@ def collect_billa(products: list) -> dict:
                         "price_note": parsed["price_note"] + " Automatický návrh; před uložením ověř cenu, klubovou podmínku a platnost."
                     })
     unique = _deduplicate_candidates(candidates)
+    # Keep genuinely different prices visible, but flag overlapping candidates
+    # for the same product and retailer for manual review.
+    for index, item in enumerate(unique):
+        conflicts = [other for other_index, other in enumerate(unique)
+                     if index != other_index
+                     and item["product_id"] == other["product_id"]
+                     and item["store"] == other["store"]
+                     and _candidate_periods_overlap(item, other)]
+        if conflicts:
+            item["possible_price_conflict"] = True
+            item["conflict_note"] = (
+                "Ve stejném období byl nalezen další cenový údaj pro tento produkt. "
+                "Může jít o jinou variantu nebo chybnou shodu; nabídky nebyly sloučeny."
+            )
     return {
         "store": STORE, "source_url": SOURCE_URL, "fetched_at": datetime.now(LOCAL_TZ).isoformat(),
         "scanned_documents": scanned_documents, "failed_documents": failed_documents,
