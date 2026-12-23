@@ -127,7 +127,7 @@ def _resources_from_html(page_url: str, html: str) -> list[dict]:
     parser.feed(html)
     resources = list(parser.resources)
     # Links can be embedded in page configuration as escaped JSON strings.
-    embedded = re.findall(r"""["']([^"'<>\\s]+(?:\\.pdf|_akcni_letak)(?:\\?[^"'<>\\s]*)?)["']""", html, re.I)
+    embedded = re.findall(r"""["']([^"'<> \t]+(?:\.pdf|_akcni_letak)(?:\?[^"'<> \t]*)?)["']""", html, re.I)
     for value in embedded:
         resources.append({"url": value, "label": ""})
     result = []
@@ -251,7 +251,7 @@ def _date_from_match(match, reference: datetime | None, end_of_day: bool = False
     day, month = int(match.group(1)), int(match.group(2))
     year = int(match.group(3)) if match.group(3) else (reference.year if reference else datetime.now(LOCAL_TZ).year)
     try:
-        return datetime(year, month, day, 23, 59, 59 if end_of_day else 0)
+        return datetime(year, month, day, 23 if end_of_day else 0, 59 if end_of_day else 0, 59 if end_of_day else 0)
     except ValueError:
         return None
 
