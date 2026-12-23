@@ -2,7 +2,7 @@ import unittest
 
 from app.collectors.loyalty import detect_loyalty_condition
 from types import SimpleNamespace
-from app.collectors.billa import _deduplicate_candidates, _parse_flyer_dates, _price_for_product_line, _prices_for_product_block, _product_blocks
+from app.collectors.billa import _conflict_details, _deduplicate_candidates, _parse_flyer_dates, _price_for_product_line, _prices_for_product_block, _product_blocks
 
 
 class LoyaltyDetectionTests(unittest.TestCase):
@@ -279,47 +279,20 @@ Další výrobek 99,90 Kč
 
 
     def test_conflict_details_include_other_flyer_source_and_page(self):
-        from datetime import datetime
-        first = {
-            "product_id": 3, "store": "BILLA", "price": 269.90,
-            "regular_price": None, "loyalty_price": 118.90,
-            "valid_from": datetime(2026, 12, 16), "valid_to": datetime(2026, 12, 31),
-            "source_url": "https://example.test/club.pdf", "flyer_page": 1,
-            "flyer_label": "Klubový leták", "matched_text": "100 g = 59,45 Kč s Klubem",
-        }
-        second = {
-            "product_id": 3, "store": "BILLA", "price": 129.90,
-            "regular_price": None, "loyalty_price": None,
+        other = {
+            "price": 129.90,
             "price_label": "Cena z letáku – podmínka neurčena",
-            "valid_from": datetime(2026, 12, 16), "valid_to": datetime(2026, 12, 31),
-            "source_url": "https://example.test/large.pdf", "flyer_page": 27,
-            "flyer_label": "Velký leták", "matched_text": "100 g = 64,95 Kč",
+            "flyer_label": "Velký leták",
+            "flyer_page": 27,
+            "source_url": "https://example.test/large.pdf",
+            "matched_text": "Lindor Pralinky 200 g 100 g = 64,95 Kč",
         }
-        candidates = [first, second]
-        for index, item in enumerate(candidates):
-            conflicts = [other for other_index, other in enumerate(candidates)
-                         if index != other_index
-                         and item["product_id"] == other["product_id"]
-                         and item["store"] == other["store"]
-                         and _candidate_periods_overlap(item, other)]
-            if conflicts:
-                item["possible_price_conflict"] = True
-                item["conflict_details"] = [
-                    {
-                        "price": other.get("price"),
-                        "loyalty_price": other.get("loyalty_price"),
-                        "price_label": other.get("price_label"),
-                        "flyer_label": other.get("flyer_label"),
-                        "flyer_page": other.get("flyer_page"),
-                        "source_url": other.get("source_url"),
-                        "matched_text": other.get("matched_text", ""),
-                    }
-                    for other in conflicts
-                ]
-        self.assertEqual(candidates[0]["conflict_details"][0]["price"], 129.90)
-        self.assertEqual(candidates[0]["conflict_details"][0]["flyer_page"], 27)
-        self.assertEqual(candidates[0]["conflict_details"][0]["flyer_label"], "Velký leták")
-        self.assertEqual(candidates[0]["conflict_details"][0]["source_url"], "https://example.test/large.pdf")
+        details = _conflict_details([other])
+        self.assertEqual(details[0]["price"], 129.90)
+        self.assertEqual(details[0]["flyer_page"], 27)
+        self.assertEqual(details[0]["flyer_label"], "Velký leták")
+        self.assertEqual(details[0]["source_url"], "https://example.test/large.pdf")
+        self.assertEqual(details[0]["matched_text"], other["matched_text"])
 
 if __name__ == "__main__":
     unittest.main()
