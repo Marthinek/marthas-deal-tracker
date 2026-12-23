@@ -20,9 +20,9 @@ PRICE_RE = re.compile(r"(?<!\d)(\d{1,4}[,.]\d{2})\s*Kč", re.I)
 UNIT_PRICE_RE = re.compile(r"100\s*g\s*=\s*(\d{1,4}[,.]\d{2})\s*Kč", re.I)
 PACKAGE_RE = re.compile(r"(?<!\d)(\d{2,4})\s*g\b", re.I)
 DATE_RE = re.compile(
-    r"(?:od\s*(?:pondělí|úterý|středa|čtvrtek|pátek|sobota|neděle)?\s*)?"
+    r"(?:od\s+[^\d\s]+\s*)?"
     r"(\d{1,2})\.\s*(\d{1,2})\.\s*"
-    r"(?:do|[-–])\s*(?:pondělí|úterý|středa|čtvrtek|pátek|sobota|neděle)?\s*"
+    r"(?:do\s+[^\d\s]+\s*|[-–]\s*)"
     r"(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})",
     re.I,
 )
@@ -154,16 +154,14 @@ def _parse_flyer_dates(text: str, flyer_url: str):
 
 
 def _parse_page_validity(page_text: str, flyer_start, flyer_end):
-    """Prefer explicit promotion markers over a general date range repeated on the page."""
-    if flyer_start is None and flyer_end is None:
-        return None, None
-
+    """Prefer explicit page promotion markers over general flyer date ranges."""
     normalized = normalize(page_text)
     reference = flyer_start or flyer_end
-    year = reference.year
+    year = reference.year if reference else datetime.now(LOCAL_TZ).year
 
-    # Product-specific labels can coexist with the general flyer validity
-    # footer on the same PDF page. They must take precedence over DATE_RE.
+    # Product-specific labels can be printed in separate PDF text blocks,
+    # including below the product grid. Search the whole page before any
+    # generic date range can take precedence.
     one_day = re.search(r"\bsuper\s+streda\s+(\d{1,2})\s+(\d{1,2})\b", normalized)
     if one_day:
         day, month = map(int, one_day.groups())
@@ -275,7 +273,7 @@ def _price_for_product_line(line: str) -> tuple[float, str] | None:
 
 
 def _product_blocks(page_text: str, product, max_lines: int = 10) -> list[str]:
-    """Build conservative product blocks, following explicit split-price continuations."""
+    """Build conservative product blocks, following explicit slash-price continuations."""
     lines = [re.sub(r"\s+", " ", item).strip() for item in page_text.splitlines()]
     terms = [term for term in normalize(product.name).split() if len(term) > 2]
     if not terms:
@@ -287,22 +285,39 @@ def _product_blocks(page_text: str, product, max_lines: int = 10) -> list[str]:
         if anchor not in normalize(line).split():
             continue
         block_lines = []
-        for candidate in lines[index:index + max_lines]:
+        window = lines[index:index + max_lines]
+        for offset, candidate in enumerate(window):
             if block_lines and anchor in normalize(candidate).split():
                 break
             if not candidate:
                 continue
             block_lines.append(candidate)
-            # PDF extraction may put a second price on the following line.
-            # Continue only when a trailing slash explicitly signals a pair;
-            # otherwise stop before a neighbouring product's price.
-            if PRICE_RE.search(candidate) and not candidate.rstrip().endswith(("/", "／")):
+
+            if not PRICE_RE.search(candidate):
+                continue
+            if candidate.rstrip().endswith(("/", "／")):
+                continue
+
+            # Some BILLA PDFs extract the slash/condition on its own line:
+            # "100 g = 64,95 Kč" / "s Klubem/" / "134,95 Kč bez Klubu".
+            # Continue only for this explicit loyalty-price marker, not for
+            # an arbitrary following product or price.
+            next_line = next((item for item in window[offset + 1:] if item), "")
+            next_normalized = normalize(next_line)
+            split_loyalty_marker = (
+                next_line.rstrip().endswith(("/", "／"))
+                and bool(re.fullmatch(
+                    r"(?:s\s+(?:billa\s+)?klubem?|bez\s+(?:billa\s+)?klubu)",
+                    next_normalized,
+                ))
+            )
+            if not split_loyalty_marker:
                 break
+
         block = " ".join(block_lines)
         if _matches(product, block):
             blocks.append(block)
     return list(dict.fromkeys(blocks))
-
 
 
 def _validity_label(valid_from, valid_to, now: datetime | None = None) -> str:
