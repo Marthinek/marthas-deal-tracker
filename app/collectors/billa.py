@@ -356,6 +356,22 @@ def _deduplicate_candidates(candidates: list[dict]) -> list[dict]:
     return unique
 
 
+def _conflict_details(conflicts: list[dict]) -> list[dict]:
+    """Expose the other candidate's price and exact flyer location for review."""
+    return [
+        {
+            "price": other.get("price"),
+            "loyalty_price": other.get("loyalty_price"),
+            "price_label": other.get("price_label"),
+            "flyer_label": other.get("flyer_label"),
+            "flyer_page": other.get("flyer_page"),
+            "source_url": other.get("source_url"),
+            "matched_text": other.get("matched_text", ""),
+        }
+        for other in conflicts
+    ]
+
+
 def collect_billa(products: list) -> dict:
     flyers = _discover_flyers()
     candidates = []
@@ -423,18 +439,7 @@ def collect_billa(products: list) -> dict:
                 "Ve stejném období byl nalezen další cenový údaj pro tento produkt. "
                 "Může jít o jinou variantu nebo chybnou shodu; nabídky nebyly sloučeny."
             )
-            item["conflict_details"] = [
-                {
-                    "price": other.get("price"),
-                    "loyalty_price": other.get("loyalty_price"),
-                    "price_label": other.get("price_label"),
-                    "flyer_label": other.get("flyer_label"),
-                    "flyer_page": other.get("flyer_page"),
-                    "source_url": other.get("source_url"),
-                    "matched_text": other.get("matched_text", ""),
-                }
-                for other in conflicts
-            ]
+            item["conflict_details"] = _conflict_details(conflicts)
     return {
         "store": STORE, "source_url": SOURCE_URL, "fetched_at": datetime.now(LOCAL_TZ).isoformat(),
         "scanned_documents": scanned_documents, "failed_documents": failed_documents,
