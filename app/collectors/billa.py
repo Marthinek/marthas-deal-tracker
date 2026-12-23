@@ -152,6 +152,38 @@ def _parse_flyer_dates(text: str, flyer_url: str):
     return _parse_dates(decoded_url)
 
 
+
+def _parse_page_validity(page_text: str, flyer_start, flyer_end):
+    """Prefer promotion dates printed on the product's own flyer page."""
+    if flyer_start is None and flyer_end is None:
+        return None, None
+    page_dates = _parse_dates(page_text)
+    if page_dates != (None, None):
+        return page_dates
+    normalized = normalize(page_text)
+    reference = flyer_start or flyer_end
+    year = reference.year
+    one_day = re.search(r"\bsuper\s+streda\s+(\d{1,2})\s+(\d{1,2})\b", normalized)
+    if one_day:
+        day, month = map(int, one_day.groups())
+        try:
+            date = datetime(year, month, day)
+        except ValueError:
+            return flyer_start, flyer_end
+        return date, date.replace(hour=23, minute=59, second=59)
+    start_match = re.search(r"\bplatnost\s+od\s+(\d{1,2})\s+(\d{1,2})\b", normalized)
+    if start_match:
+        day, month = map(int, start_match.groups())
+        try:
+            start = datetime(year, month, day)
+        except ValueError:
+            return flyer_start, flyer_end
+        if flyer_end and start > flyer_end and month == 1:
+            start = start.replace(year=flyer_end.year + 1)
+        return start, flyer_end
+    return flyer_start, flyer_end
+
+
 def _prices_for_product_block(line: str) -> dict | None:
     """Parse pack prices and associate each amount with its nearby club wording."""
     units = list(UNIT_PRICE_RE.finditer(line))
@@ -408,6 +440,9 @@ def collect_billa(products: list) -> dict:
             if not product.active:
                 continue
             for page_number, page_text in pages:
+                page_valid_from, page_valid_to = _parse_page_validity(
+                    page_text, valid_from, valid_to
+                )
                 for block in _product_blocks(page_text, product):
                     parsed = _prices_for_product_block(block)
                     if parsed is None:
@@ -416,8 +451,8 @@ def collect_billa(products: list) -> dict:
                         "product_id": product.id, "product_name": product.name,
                         "matched_text": block[:700],
                         **parsed,
-                        "valid_from": valid_from, "valid_to": valid_to,
-                        "validity_label": _validity_label(valid_from, valid_to),
+                        "valid_from": page_valid_from, "valid_to": page_valid_to,
+                        "validity_label": _validity_label(page_valid_from, page_valid_to),
                         "source_url": flyer["url"], "store": STORE, "flyer_page": page_number,
                         "flyer_label": flyer["label"],
                         "loyalty_program": "BILLA klub" if parsed["loyalty_required"] else None,
