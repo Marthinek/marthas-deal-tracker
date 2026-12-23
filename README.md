@@ -5,7 +5,7 @@ Personal, self-hosted tracker for promotions on selected Czech supermarket produ
 **Supported stores:** Kaufland, BILLA, PENNY and Albert.  
 **Market:** Czech Republic.
 
-> Current status: **early development / v0.4.19**. The product catalogue, manual offer entry, multi-store offer comparison and offer history are implemented. Read-only Kaufland, PENNY, Albert and BILLA collector previews are available; automated import and other retailers are not implemented yet.
+> Current status: **early development / v0.4.20**. The product catalogue, manual offer entry, multi-store offer comparison and offer history are implemented. Read-only Kaufland, PENNY, Albert and BILLA collector previews are available; automated import and other retailers are not implemented yet.
 
 ## Features
 
@@ -18,7 +18,7 @@ Personal, self-hosted tracker for promotions on selected Czech supermarket produ
 - Expired and future offers are retained and can be shown as history.
 - REST API and responsive web UI.
 - Read-only Kaufland, PENNY, Albert and BILLA offer search previews; suggestions require verification before saving.
-- Albert and BILLA collectors read text from publicly linked official PDF flyers and leave ambiguous prices for manual review. BILLA suggestions display paired non-klub and klub prices side by side when both are detected, and flag possible loyalty conditions.
+- Albert and BILLA collectors read text from public official PDF flyers and leave ambiguous prices for manual review. Albert supports official PDF links and PDF references embedded in online leaflet-viewer pages, reports per-source and per-document diagnostics, parses validity ranges, and separates explicitly labelled Můj Albert and non-app prices. It converts paired unit prices only when one package size is unambiguous. BILLA suggestions display paired non-klub and klub prices side by side when both are detected, and flag possible loyalty conditions.
 
 ## Architecture
 
@@ -77,6 +77,7 @@ An offer belongs to exactly one product and one store. Multiple offers for the s
 | 0.4.12 | Deduplicate standalone BILLA price hits already covered by explicit club/non-club pairs from overlapping flyers |
 | 0.4.13 | Recover BILLA flyer validity from the official PDF filename when PDF text omits the date range |
 | 0.4.14 | Improve BILLA preview price comparison with clearly separated non-klub and BILLA-klub prices |
+| 0.4.20 | Improve Albert flyer discovery, PDF diagnostics, validity dates and Můj Albert/non-app price parsing |
 | 0.4.x | Further retailer collectors and matching improvements |
 | 0.5.x | MQTT publishing and Home Assistant dashboard |
 | 1.0.0 | Stable self-hosted release and deployment documentation |
