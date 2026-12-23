@@ -154,15 +154,16 @@ def _parse_flyer_dates(text: str, flyer_url: str):
 
 
 def _parse_page_validity(page_text: str, flyer_start, flyer_end):
-    """Prefer promotion dates printed on the product's own flyer page."""
+    """Prefer explicit promotion markers over a general date range repeated on the page."""
     if flyer_start is None and flyer_end is None:
         return None, None
-    page_dates = _parse_dates(page_text)
-    if page_dates != (None, None):
-        return page_dates
+
     normalized = normalize(page_text)
     reference = flyer_start or flyer_end
     year = reference.year
+
+    # Product-specific labels can coexist with the general flyer validity
+    # footer on the same PDF page. They must take precedence over DATE_RE.
     one_day = re.search(r"\bsuper\s+streda\s+(\d{1,2})\s+(\d{1,2})\b", normalized)
     if one_day:
         day, month = map(int, one_day.groups())
@@ -171,6 +172,7 @@ def _parse_page_validity(page_text: str, flyer_start, flyer_end):
         except ValueError:
             return flyer_start, flyer_end
         return date, date.replace(hour=23, minute=59, second=59)
+
     start_match = re.search(r"\bplatnost\s+od\s+(\d{1,2})\s+(\d{1,2})\b", normalized)
     if start_match:
         day, month = map(int, start_match.groups())
@@ -181,6 +183,10 @@ def _parse_page_validity(page_text: str, flyer_start, flyer_end):
         if flyer_end and start > flyer_end and month == 1:
             start = start.replace(year=flyer_end.year + 1)
         return start, flyer_end
+
+    page_dates = _parse_dates(page_text)
+    if page_dates != (None, None):
+        return page_dates
     return flyer_start, flyer_end
 
 
