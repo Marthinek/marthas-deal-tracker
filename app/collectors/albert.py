@@ -18,7 +18,7 @@ STORE = "Albert"
 LOCAL_TZ = ZoneInfo("Europe/Prague")
 PRICE_RE = re.compile(r"(?<!\d)(\d{1,4}[,.]\d{2})\s*Kč", re.I)
 APP_PRICE_RE = re.compile(
-    r"cena\s+s\s+aplikaci(?:\s+m[uů]j\s+albert)?\s*[:=]?\s*(\d{1,4}[,.]\d{2})\s*(?:Kč)?",
+    r"cena\s+s\s+aplikac[ií](?:\s+m[uů]j\s+albert)?\s*[:=]?\s*(\d{1,4}[,.]\d{2})\s*(?:Kč)?",
     re.I,
 )
 NO_APP_PRICE_RE = re.compile(
