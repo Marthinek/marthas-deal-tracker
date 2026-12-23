@@ -5,7 +5,7 @@ Personal, self-hosted tracker for promotions on selected Czech supermarket produ
 **Supported stores:** Kaufland, BILLA, PENNY and Albert.  
 **Market:** Czech Republic.
 
-> Current status: **early development / v0.4.18**. The product catalogue, manual offer entry, multi-store offer comparison and offer history are implemented. Read-only Kaufland, PENNY, Albert and BILLA collector previews are available; automated import and other retailers are not implemented yet.
+> Current status: **early development / v0.4.19**. The product catalogue, manual offer entry, multi-store offer comparison and offer history are implemented. Read-only Kaufland, PENNY, Albert and BILLA collector previews are available; automated import and other retailers are not implemented yet.
 
 ## Features
 
@@ -13,7 +13,7 @@ Personal, self-hosted tracker for promotions on selected Czech supermarket produ
 - Separate offers for each product and retailer.
 - Offer price, optional regular price, separate loyalty price/program, validity dates and source URL.
 - Persistent per-store loyalty-program preferences for Můj Albert, Kaufland Card, PENNY karta and BILLA klub; all disabled by default.
-- Shared Czech loyalty-wording detection with confidence levels; BILLA PDF matching supports multiline product blocks and explicit slash-separated price continuations, separates explicitly labelled BILLA-klub and non-klub prices, deduplicates standalone hits already covered by an overlapping explicit price pair, flags overlapping but different prices for manual review without merging them, prioritizes explicit page-level promotion markers (including `PLATNOST OD`) over general flyer date ranges printed elsewhere on the same page, recovers missing validity dates from official PDF filenames when available, and leaves genuinely undated flyers unverified.
+- Shared Czech loyalty-wording detection with confidence levels; BILLA PDF matching supports multiline product blocks, slash-separated price continuations even when the loyalty marker is on a separate line, and Czech weekday declensions in flyer validity ranges, separates explicitly labelled BILLA-klub and non-klub prices, deduplicates standalone hits already covered by an overlapping explicit price pair, flags overlapping but different prices for manual review without merging them, prioritizes explicit page-level promotion markers (including `PLATNOST OD`) over general flyer date ranges printed elsewhere on the same page, recovers missing validity dates from official PDF filenames when available, and leaves genuinely undated flyers unverified.
 - Current offers shown for every store, sorted by price; lowest current price is highlighted.
 - Expired and future offers are retained and can be shown as history.
 - REST API and responsive web UI.
