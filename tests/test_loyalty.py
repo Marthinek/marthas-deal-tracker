@@ -258,5 +258,24 @@ Další výrobek 99,90 Kč
         self.assertIsNone(start)
         self.assertIsNone(end)
 
+    def test_keeps_different_overlapping_prices_separate(self):
+        from datetime import datetime
+        first = {
+            "product_id": 3, "store": "BILLA", "price": 269.90,
+            "regular_price": None, "loyalty_price": 118.90,
+            "loyalty_required": True,
+            "valid_from": datetime(2026, 12, 16), "valid_to": datetime(2026, 12, 31),
+            "source_url": "https://example.test/club.pdf", "flyer_page": 1, "flyer_label": "Klubový leták",
+        }
+        second = {
+            "product_id": 3, "store": "BILLA", "price": 129.90,
+            "regular_price": None, "loyalty_price": None, "loyalty_required": False,
+            "valid_from": datetime(2026, 12, 16), "valid_to": datetime(2026, 12, 31),
+            "source_url": "https://example.test/large.pdf", "flyer_page": 27, "flyer_label": "Velký leták",
+        }
+        result = _deduplicate_candidates([first, second])
+        self.assertEqual(len(result), 2)
+        self.assertNotEqual(result[0]["price"], result[1]["price"])
+
 if __name__ == "__main__":
     unittest.main()
